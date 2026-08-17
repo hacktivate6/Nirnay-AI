@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nirnay AI — Officer Workspace</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a class="brand" href="index.html">
+      <img src="assets/images/nirnay-ai-logo.png" alt="Nirnay AI Logo" />
+      <span>Nirnay AI<small>Civic Intelligence Platform</small></span>
+    </a>
+    <div class="navlinks">
+      <a href="officer.html" class="active" data-i18n="navDashboard">Dashboard</a>
+      <a href="officer.html" data-i18n="navMyGrievances">Grievances</a>
+      <a href="analytics.html" data-i18n="navAnalytics">Analytics</a>
+    </div>
+  </nav>
+
+  <main class="container page">
+    <div class="page-head" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+      <div>
+        <h1>Officer Grievance Inbox</h1>
+        <p>Review, triage, and process civic complaints assigned to your jurisdiction.</p>
+      </div>
+      <a href="analytics.html" class="btn btn-secondary">
+        <svg class="icon-svg" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        System Analytics
+      </a>
+    </div>
+
+    <!-- Summary Metrics -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <small>Total Assigned</small>
+        <div id="assignedCount" class="value">0</div>
+      </div>
+
+      <div class="stat-card">
+        <small>Pending Review</small>
+        <div id="pendingCount" class="value" style="color: var(--amber-600);">0</div>
+      </div>
+
+      <div class="stat-card">
+        <small>High / Critical Priority</small>
+        <div id="highPrioCount" class="value" style="color: var(--red-600);">0</div>
+      </div>
+
+      <div class="stat-card">
+        <small>In Progress</small>
+        <div id="progressCount" class="value" style="color: var(--blue-600);">0</div>
+      </div>
+
+      <div class="stat-card">
+        <small>Resolved</small>
+        <div id="resolvedCount" class="value" style="color: var(--green-600);">0</div>
+      </div>
+    </section>
+
+    <!-- Cases Queue Container -->
+    <section class="card" style="padding: 0; overflow: hidden;">
+      <div style="padding: 18px 24px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+        <h3 style="margin: 0; font-size: 16px;">Cases Requiring Attention</h3>
+
+        <!-- Filter Controls -->
+        <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <label for="statusFilter" style="font-size: 13px; font-weight: 600; color: var(--navy-900); margin:0;">Status:</label>
+            <select id="statusFilter" style="height: 42px; padding: 8px 34px 8px 12px; font-size: 13px; width: 140px;">
+              <option value="ALL">All Statuses</option>
+              <option value="SUBMITTED">Submitted</option>
+              <option value="ASSIGNED">Assigned</option>
+              <option value="IN_PROGRESS">In Progress</option>
+              <option value="RESOLVED">Resolved</option>
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <label for="priorityFilter" style="font-size: 13px; font-weight: 600; color: var(--navy-900); margin:0;">Priority:</label>
+            <select id="priorityFilter" style="height: 42px; padding: 8px 34px 8px 12px; font-size: 13px; width: 140px;">
+              <option value="ALL">All Priorities</option>
+              <option value="CRITICAL">Critical</option>
+              <option value="HIGH">High</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="LOW">Low</option>
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <input id="searchFilter" type="text" placeholder="Filter title or ID..." style="height: 42px; padding: 8px 12px; font-size: 13px; width: 190px;" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Grievances Table -->
+      <div class="table-wrap" style="border: none; border-radius: 0;">
+        <table>
+          <thead>
+            <tr>
+              <th>Grievance ID</th>
+              <th>Issue Title</th>
+              <th>Priority</th>
+              <th>Status</th>
+              <th>Related Reports</th>
+              <th>Submitted Date</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="complaintTable">
+            <tr>
+              <td colspan="7" style="text-align:center; color: var(--slate-500); padding: 32px;">
+                ⌛ Loading assigned complaints queue...
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p style="margin: 0; color: var(--slate-500); font-size: 13px;">
+        © 2026 Nirnay AI Civic Portal. Official Municipal AI Decision Support & Complaint Resolution System.
+      </p>
+    </div>
+  </footer>
+
+  <script src="js/i18n.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/officer.js"></script>
+</body>
+</html>

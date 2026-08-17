@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nirnay AI — Officer Review & Triage</title>
+    <link rel="icon" type="image/png" href="../favicon.png" />
+    <link rel="stylesheet" href="../css/style.css" />
+    <!-- Leaflet OpenStreetMap CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+      .triage-box {
+        background: var(--slate-50);
+        border: 1px solid var(--slate-200);
+        border-radius: var(--radius-md);
+        padding: 18px;
+        margin-top: 18px;
+      }
+      .action-btns {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+      }
+      .modify-form {
+        display: none;
+        margin-top: 14px;
+        padding: 14px;
+        background: #ffffff;
+        border: 1px solid var(--amber-600);
+        border-radius: var(--radius-md);
+      }
+    </style>
+  </head>
+  <body>
+    <nav class="navbar">
+      <a class="brand" href="../officer.html">
+        <img src="../assets/images/nirnay-ai-logo.png" alt="Nirnay AI Logo" />
+        <span>Nirnay AI<small>Civic Intelligence Platform</small></span>
+      </a>
+      <a href="../officer.html" class="btn small btn-secondary">
+        <svg class="icon-svg" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        Back to Inbox
+      </a>
+    </nav>
+
+    <main class="container page" style="max-width: 1200px;">
+      <div class="page-head" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+        <div>
+          <h1>Officer Triage & Decision Support</h1>
+          <p id="subTitle">Loading grievance details...</p>
+        </div>
+        <button id="btnPdfReport" onclick="downloadGrievanceReport(currentGrievanceId, this)" class="btn btn-dark" style="font-size: 13px;">
+          <svg class="icon-svg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Generate Grievance PDF Report
+        </button>
+      </div>
+
+      <div class="complaint-layout" style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 24px;">
+        <!-- Left Column: Original Complaint Details -->
+        <div class="card" style="padding: 28px;">
+          <h3 style="margin-top: 0; border-bottom: 1px solid var(--border-color); padding-bottom: 12px; margin-bottom: 20px;">
+            Original Citizen Complaint
+          </h3>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 20px;">
+            <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">GRIEVANCE ID</small><b id="compHeaderId" style="color: var(--blue-600); font-size: 16px;">--</b></div>
+            <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">SUBMITTED DATE & TIME</small><b id="compSubmissionTime" style="color: var(--navy-900);">--</b></div>
+            <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">CURRENT STATUS</small><b id="compStatus">--</b></div>
+            <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">PRIORITY</small><b id="compPriority">--</b></div>
+            <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">LOCATION STATUS</small><b id="compLocStatus">--</b></div>
+            <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">LOCATION ADDRESS</small><b id="compLocation">--</b></div>
+            <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">LATITUDE</small><b id="compLat">--</b></div>
+            <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">LONGITUDE</small><b id="compLng">--</b></div>
+          </div>
+
+          <!-- Officer Translation Toolbar & Description Section -->
+          <div style="margin-bottom: 24px; background: var(--slate-50); border: 1px solid var(--slate-200); padding: 20px; border-radius: var(--radius-md);">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--slate-200);">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 13.5px; font-weight: 700; color: var(--navy-900);">Citizen Complaint Submission</span>
+                <span id="origLangBadge" class="badge badge-ai" style="font-size: 11px; background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd;">Original Language: --</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <label for="officerTargetLang" style="font-size: 12px; font-weight: 600; color: var(--slate-600); margin: 0;">Translate to:</label>
+                <select id="officerTargetLang" style="padding: 4px 8px; font-size: 12px; font-weight: 600; border-radius: 6px; border: 1px solid var(--slate-300); background: #ffffff;">
+                  <option value="en">English</option>
+                  <option value="hi">हिन्दी (Hindi)</option>
+                  <option value="or">ଓଡ଼ିଆ (Odia)</option>
+                  <option value="bn">বাংলা (Bengali)</option>
+                  <option value="mr">मराठी (Marathi)</option>
+                  <option value="ta">தமிழ் (Tamil)</option>
+                  <option value="te">తెలుగు (Telugu)</option>
+                  <option value="kn">ಕನ್ನಡ (Kannada)</option>
+                  <option value="ml">മലയാളം (Malayalam)</option>
+                  <option value="gu">ગુજરાતી (Gujarati)</option>
+                  <option value="pa">ਪੰਜਾਬੀ (Punjabi)</option>
+                </select>
+                <button type="button" id="btnTranslateComplaint" class="btn small btn-primary" style="font-size: 12px; padding: 6px 14px;">Translate</button>
+                <button type="button" id="btnShowOriginalComplaint" class="btn small btn-secondary" style="font-size: 12px; padding: 6px 14px; display: none;">Show Original</button>
+              </div>
+            </div>
+
+            <div>
+              <small style="color: var(--slate-500); font-weight: 600; display: block; margin-bottom: 6px;">CITIZEN STATEMENT / DESCRIPTION (ORIGINAL)</small>
+              <p id="compDescription" style="font-size: 14px; line-height: 1.6; color: var(--navy-900); background: #ffffff; padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--slate-200); margin: 0; white-space: pre-wrap;">--</p>
+            </div>
+
+            <!-- Translated Box Container -->
+            <div id="translatedBoxContainer" style="display: none; margin-top: 14px; background: #f0f9ff; border: 1px solid #0284c7; border-radius: var(--radius-md); padding: 16px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <span style="font-size: 12px; font-weight: 700; color: #0369a1; text-transform: uppercase; letter-spacing: 0.05em;">Translated Complaint</span>
+                <span id="transTargetLangBadge" class="badge" style="background: #0284c7; color: #ffffff; font-size: 11px; font-weight: 700;"></span>
+              </div>
+              <p id="translatedCompDescription" style="font-size: 14px; line-height: 1.6; color: #0f172a; margin: 0; white-space: pre-wrap;"></p>
+            </div>
+          </div>
+
+          <!-- Location Map Preview -->
+          <div id="locationMapContainer" style="margin-bottom: 24px; display: none;">
+            <small style="color: var(--slate-500); font-weight: 600; display: block; margin-bottom: 8px;">LOCATION MAP PREVIEW</small>
+            <div id="viewMap" style="height: 200px; width: 100%; border-radius: var(--radius-md); border: 1px solid var(--slate-300);"></div>
+          </div>
+
+          <!-- Attachment & OCR Section -->
+          <div id="attachmentSection" style="margin-bottom: 24px; display: none;">
+            <small style="color: var(--slate-500); font-weight: 600; display: block; margin-bottom: 8px;">ATTACHED EVIDENCE & OCR TRANSCRIPTION</small>
+            <div id="attachmentList" style="font-size: 13px;"></div>
+          </div>
+
+          <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 28px 0;" />
+
+          <h3 style="margin-top: 0; margin-bottom: 16px;">Officer Resolution Action</h3>
+          <form id="resolveForm">
+            <div class="field">
+              <label for="resolutionNotes">Resolution Summary / Department Action Taken</label>
+              <textarea id="resolutionNotes" required placeholder="Describe detailed resolution action taken by department officers..." style="min-height: 100px;"></textarea>
+            </div>
+
+            <!-- Resolution Evidence Upload Block -->
+            <div class="field" style="margin-top: 16px;">
+              <label style="font-weight: 700; color: var(--navy-900);">Resolution Evidence</label>
+              <p style="font-size: 13px; color: var(--slate-500); margin: 4px 0 10px 0;">
+                Upload photographs showing that the reported issue has been resolved.
+              </p>
+              
+              <input type="file" id="resEvidenceInput" multiple accept="image/jpeg,image/png,image/webp" style="display: none;" onchange="handleEvidenceFileSelect(event)" />
+              
+              <button type="button" class="btn small btn-secondary" onclick="document.getElementById('resEvidenceInput').click()" style="margin-bottom: 12px; display: inline-flex; align-items: center; gap: 6px;">
+                <svg class="icon-svg" style="width:16px;height:16px;" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                + Upload After-Repair Photos
+              </button>
+
+              <div id="evidencePreviewContainer" style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px;"></div>
+              <div id="evidenceErrorMsg" style="font-size: 12px; color: var(--red-600); margin-top: 6px; font-weight: 600;"></div>
+            </div>
+
+            <button class="btn btn-success" type="submit" style="margin-top: 12px;">Submit Official Resolution</button>
+            <div id="resolveMsg" style="margin-top: 10px; font-weight: 600;"></div>
+          </form>
+
+          <!-- Existing / Uploaded Resolution Display Section -->
+          <div id="existingResolutionDisplay" style="display: none; margin-top: 24px; padding: 20px; background: var(--green-50); border: 1px solid var(--green-100); border-radius: var(--radius-md);">
+            <h4 style="margin: 0 0 10px 0; color: var(--green-700); font-size: 16px;">Verified Resolution & After-Repair Evidence</h4>
+            <div id="resSummaryText" style="font-size: 14px; color: var(--navy-900); margin-bottom: 14px; line-height: 1.6;"></div>
+            <div style="font-size: 13px; font-weight: 700; color: var(--navy-900); margin-bottom: 8px;">Uploaded After-Repair Photographs:</div>
+            <div id="resPhotosList" style="display: flex; gap: 12px; flex-wrap: wrap;"></div>
+          </div>
+        </div>
+
+        <!-- Right Column: AI Decision Support -->
+        <div>
+          <div class="card" style="position: sticky; top: 88px; border-left: 4px solid var(--ai-accent); padding: 24px;">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+              <svg class="icon-svg" style="color: var(--ai-accent);" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/></svg>
+              <h3 style="margin: 0; color: var(--navy-900); font-size: 18px;">Nirnay AI Decision Support</h3>
+            </div>
+            <p style="font-size: 12px; color: var(--slate-500); margin-bottom: 20px;">
+              AI recommends department triage and priority. Officer retains final authority.
+            </p>
+
+            <div style="display: flex; flex-direction: column; gap: 14px; font-size: 13px; margin-bottom: 20px;">
+              <div>
+                <small style="color: var(--slate-500); font-weight: 600; display: block;">AI-GENERATED TITLE</small>
+                <b id="aiIssueTitle" style="color: var(--navy-900); font-size: 15px;">--</b>
+              </div>
+
+              <div>
+                <small style="color: var(--slate-500); font-weight: 600; display: block;">AI CORE ISSUE</small>
+                <span id="aiCoreIssue" style="color: var(--slate-800); font-weight: 600;">--</span>
+              </div>
+
+              <div>
+                <small style="color: var(--slate-500); font-weight: 600; display: block;">RECOMMENDED DEPARTMENT</small>
+                <b id="aiDept" style="color: var(--blue-600); font-size: 15px;">--</b>
+              </div>
+
+              <div>
+                <small style="color: var(--slate-500); font-weight: 600; display: block;">RECOMMENDED PRIORITY</small>
+                <b id="aiPriority">--</b>
+              </div>
+
+              <div>
+                <small style="color: var(--slate-500); font-weight: 600; display: block;">CONFIDENCE SCORE</small>
+                <b id="aiConfidence">--</b>
+              </div>
+
+              <div>
+                <small style="color: var(--slate-500); font-weight: 600; display: block;">AI EXECUTIVE SUMMARY</small>
+                <span id="aiSummary" style="color: var(--slate-700);">--</span>
+              </div>
+
+              <div>
+                <small style="color: var(--slate-500); font-weight: 600; display: block; margin-bottom: 4px;">AI KEYWORDS</small>
+                <div id="aiKeywords" style="display: flex; gap: 6px; flex-wrap: wrap;">--</div>
+              </div>
+            </div>
+
+            <!-- Duplicate / Related Analysis Card (Requirement 7) -->
+            <div id="duplicateAlert" style="margin-bottom: 20px; padding: 16px; background: #fffbebf5; border: 1px solid #fcd34d; border-radius: var(--radius-md); font-size: 13px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 6px;">
+                <strong style="color: #92400e; font-size: 14px;">Duplicate / Related Analysis</strong>
+                <span id="dupStatusBadge" class="badge" style="background: #fef3c7; color: #92400e; font-weight: 700;">No Duplicate Detected</span>
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; margin-bottom: 10px; color: var(--navy-900);">
+                <div><span style="color:#64748b;">Related Reports:</span> <b id="dupRelatedCount">0</b></div>
+                <div><span style="color:#64748b;">Highest Similarity:</span> <b id="dupHighestSim">0%</b></div>
+                <div><span style="color:#64748b;">Location Proximity:</span> <b id="dupProximity">Not Specified</b></div>
+                <div><span style="color:#64748b;">Category Match:</span> <b id="dupCategory">General</b></div>
+              </div>
+              <div id="duplicateList" style="margin-top: 8px; border-top: 1px solid #fef3c7; padding-top: 8px; font-size: 12px; color: #78350f;"></div>
+            </div>
+
+            <!-- Officer Decision Controls -->
+            <div class="triage-box">
+              <label style="font-weight: 700; font-size: 13px; color: var(--navy-900); display: block;">Officer Review Decision:</label>
+              <div class="action-btns">
+                <button type="button" id="btnAccept" class="btn small btn-accept">✓ Accept AI Recommendation</button>
+                <button type="button" id="btnToggleModify" class="btn small btn-warning">✏️ Modify</button>
+                <button type="button" id="btnReject" class="btn small btn-danger">✕ Reject / Reopen</button>
+              </div>
+
+              <div id="modifyForm" class="modify-form">
+                <h4 style="margin: 0 0 10px 0; font-size: 13px; color: var(--navy-900);">Override Classification:</h4>
+                <div class="field" style="margin-bottom: 12px;">
+                  <label for="modPriority" style="font-size: 13px;">Override Priority:</label>
+                  <select id="modPriority">
+                    <option value="LOW">LOW</option>
+                    <option value="MEDIUM">MEDIUM</option>
+                    <option value="HIGH">HIGH</option>
+                    <option value="CRITICAL">CRITICAL</option>
+                  </select>
+                </div>
+                <div class="field" style="margin-bottom: 16px;">
+                  <label for="modStatus" style="font-size: 13px;">Override Status:</label>
+                  <select id="modStatus">
+                    <option value="ASSIGNED">ASSIGNED</option>
+                    <option value="IN_PROGRESS">IN_PROGRESS</option>
+                    <option value="UNDER_REVIEW">UNDER_REVIEW</option>
+                  </select>
+                </div>
+                <button type="button" id="btnSaveModify" class="btn small btn-warning" style="width: 100%;">Save Modifications</button>
+              </div>
+
+              <div id="triageMsg" style="margin-top: 10px; font-weight: 600; font-size: 12px;"></div>
+            </div>
+
+            <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 20px 0;" />
+            <button id="runAiBtn" class="btn btn-secondary" style="width: 100%; font-size: 12px;">Re-run AI Models</button>
+            <div id="aiMsg" style="margin-top: 8px; font-size: 12px; color: var(--slate-500);"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p style="margin: 0; color: var(--slate-500); font-size: 13px;">
+          © 2026 Nirnay AI Civic Portal. Official Municipal AI Decision Support & Complaint Resolution System.
+        </p>
+      </div>
+    </footer>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="../js/i18n.js"></script>
+    <script src="../js/api.js"></script>
+    <script>
+      let currentGrievanceId = null;
+      let currentGrievanceData = null;
+      let selectedEvidenceFiles = [];
+      let currentTranslationCache = {};
+
+      document.addEventListener("DOMContentLoaded", async () => {
+        const params = new URLSearchParams(window.location.search);
+        currentGrievanceId = params.get("id");
+        if (currentGrievanceId) {
+          currentGrievanceId = currentGrievanceId.trim();
+          await loadComplaintDetails(currentGrievanceId);
+        } else {
+          document.getElementById("subTitle").textContent = "No complaint ID provided.";
+        }
+
+        const translateBtn = document.getElementById("btnTranslateComplaint");
+        const showOrigBtn = document.getElementById("btnShowOriginalComplaint");
+
+        if (translateBtn) {
+          translateBtn.addEventListener("click", async () => {
+            await handleOfficerTranslateClick();
+          });
+        }
+
+        if (showOrigBtn) {
+          showOrigBtn.addEventListener("click", () => {
+            const transBox = document.getElementById("translatedBoxContainer");
+            if (transBox) {
+              const isHidden = transBox.style.display === "none";
+              transBox.style.display = isHidden ? "block" : "none";
+              showOrigBtn.textContent = isHidden ? "Hide Translation" : "Show Translation";
+            }
+          });
+        }
+
+        document.getElementById("runAiBtn").addEventListener("click", async () => {
+          if (currentGrievanceId) {
+            await triggerAiAnalysis(currentGrievanceId);
+          }
+        });
+
+        document.getElementById("btnAccept").addEventListener("click", async () => {
+          await acceptAiRecommendation();
+        });
+
+        document.getElementById("btnToggleModify").addEventListener("click", () => {
+          const modForm = document.getElementById("modifyForm");
+          modForm.style.display = modForm.style.display === "block" ? "none" : "block";
+        });
+
+        document.getElementById("btnSaveModify").addEventListener("click", async () => {
+          await saveOfficerModifications();
+        });
+
+        document.getElementById("btnReject").addEventListener("click", async () => {
+          await rejectGrievance();
+        });
+
+        document.getElementById("resolveForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          if (currentGrievanceId) {
+            await submitResolution(currentGrievanceId);
+          }
+        });
+      });
+
+      async function handleOfficerTranslateClick() {
+        const targetLang = document.getElementById("officerTargetLang").value;
+        const btn = document.getElementById("btnTranslateComplaint");
+        btn.disabled = true;
+        btn.textContent = "Translating...";
+
+        if (currentTranslationCache[targetLang]) {
+          renderOfficerTranslation(currentTranslationCache[targetLang]);
+          btn.disabled = false;
+          btn.textContent = "Translate";
+          return;
+        }
+
+        const data = await apiTranslateGrievance(currentGrievanceId, targetLang);
+        btn.disabled = false;
+        btn.textContent = "Translate";
+
+        if (data) {
+          currentTranslationCache[targetLang] = data;
+          renderOfficerTranslation(data);
+        } else {
+          alert("Unable to complete translation. Please try again.");
+        }
+      }
+
+      function renderOfficerTranslation(data) {
+        const transBox = document.getElementById("translatedBoxContainer");
+        const transDesc = document.getElementById("translatedCompDescription");
+        const transBadge = document.getElementById("transTargetLangBadge");
+        const showOrigBtn = document.getElementById("btnShowOriginalComplaint");
+
+        if (transBox && transDesc) {
+          transDesc.textContent = data.translated_text || data.original_text;
+          if (transBadge) {
+            const langObj = (typeof NIRNAY_SUPPORTED_LANGUAGES !== "undefined")
+              ? NIRNAY_SUPPORTED_LANGUAGES.find(l => l.code === data.target_language)
+              : null;
+            transBadge.textContent = langObj ? langObj.label : data.target_language.toUpperCase();
+          }
+          transBox.style.display = "block";
+        }
+
+        if (data.ai_summary_translated && document.getElementById("aiSummary")) {
+          document.getElementById("aiSummary").textContent = data.ai_summary_translated;
+        }
+
+        if (showOrigBtn) {
+          showOrigBtn.style.display = "inline-block";
+          showOrigBtn.textContent = "Hide Translation";
+        }
+      }
+
+      function handleEvidenceFileSelect(event) {
+        const files = Array.from(event.target.files);
+        const errorEl = document.getElementById("evidenceErrorMsg");
+        if (errorEl) errorEl.textContent = "";
+
+        const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+        const maxSizeBytes = 10 * 1024 * 1024; // 10MB limit
+
+        for (const file of files) {
+          if (file.type && !allowedTypes.includes(file.type.toLowerCase())) {
+            if (errorEl) errorEl.textContent = "Invalid resolution evidence file. Please upload a JPG, PNG or WEBP image.";
+            continue;
+          }
+          if (file.size > maxSizeBytes) {
+            if (errorEl) errorEl.textContent = `File "${file.name}" exceeds maximum allowed size limit of 10MB.`;
+            continue;
+          }
+          if (!selectedEvidenceFiles.some(f => f.name === file.name && f.size === file.size)) {
+            selectedEvidenceFiles.push(file);
+          }
+        }
+
+        event.target.value = "";
+        renderEvidencePreviews();
+      }
+
+      function removeEvidenceFile(index) {
+        if (index >= 0 && index < selectedEvidenceFiles.length) {
+          selectedEvidenceFiles.splice(index, 1);
+          renderEvidencePreviews();
+        }
+      }
+
+      function renderEvidencePreviews() {
+        const container = document.getElementById("evidencePreviewContainer");
+        if (!container) return;
+        container.innerHTML = "";
+
+        selectedEvidenceFiles.forEach((file, index) => {
+          const card = document.createElement("div");
+          card.style.cssText = "position: relative; width: 110px; border: 1px solid var(--slate-300); border-radius: 8px; overflow: hidden; background: #ffffff; padding: 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); text-align: center;";
+
+          const img = document.createElement("img");
+          img.style.cssText = "width: 100%; height: 80px; object-fit: cover; border-radius: 6px; display: block; margin-bottom: 4px;";
+
+          const reader = new FileReader();
+          reader.onload = (e) => { img.src = e.target.result; };
+          reader.readAsDataURL(file);
+
+          const label = document.createElement("small");
+          label.style.cssText = "display: block; font-size: 10px; color: var(--slate-600); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; margin-bottom: 4px;";
+          label.textContent = file.name;
+
+          const removeBtn = document.createElement("button");
+          removeBtn.type = "button";
+          removeBtn.className = "btn small btn-danger";
+          removeBtn.style.cssText = "padding: 2px 6px; font-size: 10px; width: 100%; border-radius: 4px;";
+          removeBtn.textContent = "Remove";
+          removeBtn.onclick = () => removeEvidenceFile(index);
+
+          card.appendChild(img);
+          card.appendChild(label);
+          card.appendChild(removeBtn);
+          container.appendChild(card);
+        });
+      }
+
+      async function loadComplaintDetails(id) {
+        try {
+          const res = await apiFetch(`/grievances/${encodeURIComponent(id)}/`);
+          if (!res.ok) {
+            document.getElementById("subTitle").textContent = `Grievance #${id} not found.`;
+            return;
+          }
+
+          const g = res.data;
+          currentGrievanceData = g;
+          const gNum = g.grievance_number || `GRV-${g.id}`;
+
+          document.getElementById("subTitle").textContent = `${gNum} • Officer Triage & Decision Support`;
+          document.getElementById("compHeaderId").textContent = gNum;
+          if (document.getElementById("compTitle")) document.getElementById("compTitle").textContent = g.title || "";
+          document.getElementById("compStatus").textContent = (g.status || "").replace(/_/g, " ");
+          document.getElementById("compPriority").textContent = (g.priority || "MEDIUM").toUpperCase();
+          document.getElementById("compDescription").textContent = g.description || "";
+
+          // Set Original Language Badge
+          const origLang = g.language || "en";
+          const langObj = (typeof NIRNAY_SUPPORTED_LANGUAGES !== "undefined")
+            ? NIRNAY_SUPPORTED_LANGUAGES.find(l => l.code === origLang)
+            : null;
+          const langLabel = langObj ? `${langObj.name} (${langObj.label})` : origLang.toUpperCase();
+          const origBadge = document.getElementById("origLangBadge");
+          if (origBadge) origBadge.textContent = `Original Language: ${langLabel}`;
+
+          // Pre-select officer target language dropdown based on officer's preferred_language
+          const user = typeof getAuthUser === "function" ? getAuthUser() : null;
+          const prefLang = (user && user.preferred_language) ? user.preferred_language : (localStorage.getItem("nirnay_lang") || "en");
+          const targetSelect = document.getElementById("officerTargetLang");
+          if (targetSelect) targetSelect.value = prefLang;
+
+          // Submission Time & Location Status
+          const subFormatted = g.submission_formatted || (g.created_at ? new Date(g.created_at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "N/A");
+          if (document.getElementById("compSubmissionTime")) document.getElementById("compSubmissionTime").textContent = subFormatted;
+          
+          const locStatus = g.location_status || ((g.location && (g.location.address || g.location.latitude)) ? "Location provided" : "Location not specified");
+          if (document.getElementById("compLocStatus")) document.getElementById("compLocStatus").textContent = locStatus;
+
+          // Location & Coordinates
+          const loc = g.location || {};
+          document.getElementById("compLocation").textContent = loc.address ? loc.address : "Not specified";
+          document.getElementById("compLat").textContent = loc.latitude !== null && loc.latitude !== undefined ? loc.latitude : "N/A";
+          document.getElementById("compLng").textContent = loc.longitude !== null && loc.longitude !== undefined ? loc.longitude : "N/A";
+
+          // Render Duplicate / Related Analysis Card (Requirements 4, 5, 6, 7)
+          const dupStatusBadge = document.getElementById("dupStatusBadge");
+          const dupRelatedCount = document.getElementById("dupRelatedCount");
+          const dupHighestSim = document.getElementById("dupHighestSim");
+          const dupProximity = document.getElementById("dupProximity");
+          const dupCategory = document.getElementById("dupCategory");
+          const dupList = document.getElementById("duplicateList");
+
+          const dupStatus = g.duplicate_status || "No Duplicate Detected";
+          const relCount = g.related_count !== undefined ? g.related_count : (g.related_complaints ? g.related_complaints.length : 0);
+          const highSim = g.highest_similarity !== undefined ? g.highest_similarity : 0.0;
+          const proximity = g.location_proximity || "Not Specified";
+          const category = g.category_match || "General";
+
+          if (dupStatusBadge) dupStatusBadge.textContent = dupStatus;
+          if (dupRelatedCount) dupRelatedCount.textContent = relCount;
+          if (dupHighestSim) dupHighestSim.textContent = `${highSim}%`;
+          if (dupProximity) dupProximity.textContent = proximity;
+          if (dupCategory) dupCategory.textContent = category;
+
+          if (dupList) {
+            if (g.related_complaints && g.related_complaints.length > 0) {
+              dupList.innerHTML = g.related_complaints.map(r => {
+                const relNo = r.related_grievance_number || `GRV-${r.related_grievance}`;
+                const simPct = Math.round((r.similarity_score || 0) * 100);
+                const tagStr = r.is_duplicate ? "Confirmed Duplicate" : "Related Report";
+                return `<div style="margin-bottom: 4px;">• <b>${escapeHtml(relNo)}</b>: "${escapeHtml(r.related_grievance_title)}" — <span style="font-weight:700;">${simPct}% similarity</span> (${tagStr})</div>`;
+              }).join("");
+            } else {
+              dupList.innerHTML = `<span style="color:#64748b; font-style:italic;">No related reports detected in database.</span>`;
+            }
+          }
+
+          if (loc.latitude !== null && loc.latitude !== undefined && loc.longitude !== null && loc.longitude !== undefined && typeof L !== "undefined") {
+            const locContainer = document.getElementById("locationMapContainer");
+            locContainer.style.display = "block";
+            setTimeout(() => {
+              const viewMap = L.map("viewMap").setView([loc.latitude, loc.longitude], 14);
+              L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors" }).addTo(viewMap);
+              L.marker([loc.latitude, loc.longitude]).addTo(viewMap).bindPopup(`<b>Grievance ${escapeHtml(gNum)}</b><br>${escapeHtml(loc.address || '')}`).openPopup();
+              setTimeout(() => { viewMap.invalidateSize(); }, 200);
+            }, 100);
+          }
+
+          // Attachments
+          if (g.attachments && g.attachments.length > 0) {
+            const attSection = document.getElementById("attachmentSection");
+            const attList = document.getElementById("attachmentList");
+            attSection.style.display = "block";
+            attList.innerHTML = g.attachments.map(a => `<div><a href="${a.file}" target="_blank" style="color:var(--blue-600); text-decoration:underline;"> Download Evidence Attachment #${a.id}</a></div>`).join("");
+          }
+
+          // Existing Resolution Display
+          const resObj = g.resolution;
+          if (resObj) {
+            const notesInput = document.getElementById("resolutionNotes");
+            if (notesInput && resObj.description) notesInput.value = resObj.description;
+
+            const existingBox = document.getElementById("existingResolutionDisplay");
+            const resSummaryText = document.getElementById("resSummaryText");
+            const resPhotosList = document.getElementById("resPhotosList");
+
+            if (existingBox && resSummaryText && resPhotosList) {
+              existingBox.style.display = "block";
+              resSummaryText.textContent = resObj.description;
+
+              const evList = resObj.evidences || g.evidences || [];
+              const resPhotos = evList.filter(e => e.evidence_type === "RESOLUTION");
+
+              if (resPhotos.length > 0) {
+                resPhotosList.innerHTML = resPhotos.map(p => `
+                  <a href="${p.file}" target="_blank" style="display: block; width: 120px; height: 90px; border-radius: 8px; overflow: hidden; border: 1px solid var(--slate-300);">
+                    <img src="${p.file}" alt="Resolution Evidence" style="width: 100%; height: 100%; object-fit: cover;" />
+                  </a>
+                `).join("");
+              } else if (resObj.evidence) {
+                resPhotosList.innerHTML = `
+                  <a href="${resObj.evidence}" target="_blank" style="display: block; width: 120px; height: 90px; border-radius: 8px; overflow: hidden; border: 1px solid var(--slate-300);">
+                    <img src="${resObj.evidence}" alt="Resolution Evidence" style="width: 100%; height: 100%; object-fit: cover;" />
+                  </a>
+                `;
+              } else {
+                resPhotosList.innerHTML = `<span style="font-size: 12px; color: var(--slate-500);">No photo files attached.</span>`;
+              }
+            }
+          }
+
+          // Trigger or show AI analysis
+          await triggerAiAnalysis(id);
+
+        } catch (e) {
+          console.error("Error loading complaint details:", e);
+        }
+      }
+
+      async function triggerAiAnalysis(id) {
+        const aiMsg = document.getElementById("aiMsg");
+        if (aiMsg) aiMsg.textContent = "Executing EasyOCR, Dept classification & Similarity models...";
+
+        try {
+          const res = await apiFetch(`/grievances/${id}/analyze/`, { method: "POST" });
+          if (res.ok && res.data) {
+            const ai = res.data;
+            if (document.getElementById("aiIssueTitle")) document.getElementById("aiIssueTitle").textContent = ai.issue_title || currentGrievanceData.title || "--";
+            if (document.getElementById("aiCoreIssue")) document.getElementById("aiCoreIssue").textContent = ai.core_issue || "--";
+            document.getElementById("aiDept").textContent = ai.department_name || ai.department || "General Infrastructure";
+            document.getElementById("aiPriority").textContent = (ai.priority || "MEDIUM").toUpperCase();
+            const conf = ai.confidence ? Math.round(ai.confidence * 100) : 90;
+            document.getElementById("aiConfidence").textContent = `${conf}%`;
+            document.getElementById("aiSummary").textContent = ai.summary || "Analysis completed.";
+
+            if (document.getElementById("aiKeywords")) {
+              const kwList = Array.isArray(ai.keywords) ? ai.keywords : [];
+              if (kwList.length > 0) {
+                document.getElementById("aiKeywords").innerHTML = kwList.map(k => `<span class="badge" style="background:#e0f2fe; color:#0369a1; font-weight:600; font-size:11px; padding:3px 8px; border-radius:4px;">${escapeHtml(k)}</span>`).join("");
+              } else {
+                document.getElementById("aiKeywords").textContent = "None extracted";
+              }
+            }
+            if (aiMsg) aiMsg.textContent = "AI Analysis models synced successfully.";
+          if (aiMsg) aiMsg.textContent = "AI Analysis service active.";
+        }
+      }
+
+      async function acceptAiRecommendation() {
+        const triageMsg = document.getElementById("triageMsg");
+        triageMsg.style.color = "var(--green-600)";
+        triageMsg.textContent = "Accepting AI recommendation...";
+
+        try {
+          const aiPrio = document.getElementById("aiPriority").textContent;
+          const res = await apiFetch(`/grievances/${currentGrievanceId}/`, {
+            method: "PATCH",
+            body: {
+              status: "IN_PROGRESS",
+              priority: aiPrio
+            }
+          });
+
+          if (res.ok) {
+            triageMsg.textContent = "Accepted AI recommendation! Status updated to IN PROGRESS.";
+            document.getElementById("compStatus").textContent = "IN PROGRESS";
+            document.getElementById("compPriority").textContent = aiPrio;
+          } else {
+            triageMsg.style.color = "var(--red-600)";
+            triageMsg.textContent = res.data.detail || res.data.error || "Update failed.";
+          }
+        } catch (e) {
+          triageMsg.style.color = "var(--red-600)";
+          triageMsg.textContent = "Connection error.";
+        }
+      }
+
+      async function saveOfficerModifications() {
+        const triageMsg = document.getElementById("triageMsg");
+        const priority = document.getElementById("modPriority").value;
+        const status = document.getElementById("modStatus").value;
+
+        triageMsg.style.color = "var(--amber-600)";
+        triageMsg.textContent = "Saving officer overrides...";
+
+        try {
+          const res = await apiFetch(`/grievances/${currentGrievanceId}/`, {
+            method: "PATCH",
+            body: { status, priority }
+          });
+
+          if (res.ok) {
+            triageMsg.style.color = "var(--green-600)";
+            triageMsg.textContent = "Officer overrides saved successfully!";
+            document.getElementById("compStatus").textContent = status.replace(/_/g, " ");
+            document.getElementById("compPriority").textContent = priority;
+            document.getElementById("modifyForm").style.display = "none";
+          } else {
+            triageMsg.style.color = "var(--red-600)";
+            triageMsg.textContent = res.data.detail || res.data.error || "Failed to save modifications.";
+          }
+        } catch (e) {
+          triageMsg.style.color = "var(--red-600)";
+          triageMsg.textContent = "Connection failed.";
+        }
+      }
+
+      async function rejectGrievance() {
+        const triageMsg = document.getElementById("triageMsg");
+        if (!confirm("Are you sure you want to flag/reopen this grievance?")) return;
+
+        triageMsg.style.color = "var(--red-600)";
+        triageMsg.textContent = "Updating status to REOPENED...";
+
+        try {
+          const res = await apiFetch(`/grievances/${currentGrievanceId}/`, {
+            method: "PATCH",
+            body: { status: "REOPENED" }
+          });
+
+          if (res.ok) {
+            triageMsg.textContent = "Status updated to REOPENED.";
+            document.getElementById("compStatus").textContent = "REOPENED";
+          }
+        } catch (e) {
+          triageMsg.textContent = "Failed to update.";
+        }
+      }
+
+      async function submitResolution(id) {
+        const notes = document.getElementById("resolutionNotes").value.trim();
+        const msgEl = document.getElementById("resolveMsg");
+        const errorEl = document.getElementById("evidenceErrorMsg");
+
+        if (errorEl) errorEl.textContent = "";
+
+        if (!notes) {
+          if (msgEl) {
+            msgEl.style.color = "var(--red-600)";
+            msgEl.textContent = "Please enter resolution summary.";
+          }
+          return;
+        }
+
+        // REQUIRED EVIDENCE RULE: Officer cannot complete Submit Official Resolution without at least one after-repair image
+        if (selectedEvidenceFiles.length === 0) {
+          const errorMsgStr = "Please upload at least one resolution photograph before marking this grievance as resolved.";
+          if (errorEl) errorEl.textContent = errorMsgStr;
+          if (msgEl) {
+            msgEl.style.color = "var(--red-600)";
+            msgEl.textContent = errorMsgStr;
+          }
+          return;
+        }
+
+        if (msgEl) {
+          msgEl.style.color = "var(--blue-600)";
+          msgEl.textContent = "Submitting official resolution and after-repair evidence...";
+        }
+
+        try {
+          const formData = new FormData();
+          formData.append("description", notes);
+          selectedEvidenceFiles.forEach(file => {
+            formData.append("evidence", file);
+          });
+
+          const token = getToken();
+          const headers = {};
+          if (token) {
+            headers["Authorization"] = `Bearer ${token}`;
+          }
+
+          const response = await fetch(`${API_BASE_URL}/grievances/${encodeURIComponent(id)}/resolve/`, {
+            method: "POST",
+            headers: headers,
+            body: formData
+          });
+
+          const resData = await response.json();
+
+          if (response.ok) {
+            if (msgEl) {
+              msgEl.style.color = "var(--green-600)";
+              msgEl.textContent = "Complaint marked as RESOLVED successfully!";
+            }
+            document.getElementById("compStatus").textContent = "RESOLVED";
+            selectedEvidenceFiles = [];
+            renderEvidencePreviews();
+            setTimeout(() => { loadComplaintDetails(id); }, 800);
+          } else {
+            if (msgEl) {
+              msgEl.style.color = "var(--red-600)";
+              msgEl.textContent = resData.error || resData.detail || (resData.description ? resData.description[0] : "Resolution submission failed.");
+            }
+          }
+        } catch (e) {
+          if (msgEl) {
+            msgEl.style.color = "var(--red-600)";
+            msgEl.textContent = "Failed to connect to server.";
+          }
+        }
+      }
+
+      function escapeHtml(str) {
+        if (!str) return "";
+        return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+    </script>
+  </body>
+</html>

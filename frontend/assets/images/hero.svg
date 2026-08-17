@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="500" viewBox="0 0 700 500">
+<rect width="700" height="500" rx="32" fill="#eef6ff"/><circle cx="570" cy="100" r="70" fill="#d9eaff"/>
+<circle cx="120" cy="410" r="90" fill="#e6f1ff"/><rect x="155" y="80" width="390" height="330" rx="24" fill="white" stroke="#dce5f0" stroke-width="3"/>
+<rect x="190" y="120" width="130" height="16" rx="8" fill="#0d6efd"/><rect x="190" y="155" width="300" height="12" rx="6" fill="#e4e8ef"/>
+<rect x="190" y="185" width="250" height="12" rx="6" fill="#e4e8ef"/><rect x="190" y="230" width="300" height="70" rx="12" fill="#eef6ff"/>
+<path d="M220 265l22 20 45-48" fill="none" stroke="#0d6efd" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="190" y="330" width="140" height="42" rx="10" fill="#0d6efd"/><text x="213" y="357" font-family="Arial" font-size="16" font-weight="700" fill="white">Submit</text>
+<circle cx="560" cy="335" r="48" fill="#0d6efd"/><path d="M538 335h44M560 313v44" stroke="white" stroke-width="8" stroke-linecap="round"/></svg>

@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nirnay AI — Admin Analytics & System Oversight</title>
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="stylesheet" href="css/style.css" />
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+      .chart-container {
+        position: relative;
+        height: 250px;
+        width: 100%;
+      }
+      #adminMap {
+        height: 380px;
+        width: 100%;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-color);
+        margin-top: 12px;
+      }
+      .badge-role-admin {
+        background: #f5f3ff;
+        color: #7c3aed;
+        border: 1px solid #e9d5ff;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-weight: 700;
+        font-size: 11px;
+      }
+      .badge-role-officer {
+        background: #eff6ff;
+        color: #2563eb;
+        border: 1px solid #dbeafe;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-weight: 700;
+        font-size: 11px;
+      }
+      .badge-active {
+        background: var(--green-50);
+        color: var(--green-700);
+        padding: 2px 8px;
+        border-radius: 6px;
+        font-weight: 600;
+        font-size: 11px;
+      }
+      .badge-inactive {
+        background: var(--red-50);
+        color: var(--red-700);
+        padding: 2px 8px;
+        border-radius: 6px;
+        font-weight: 600;
+        font-size: 11px;
+      }
+    </style>
+  </head>
+  <body>
+    <nav class="navbar">
+      <a class="brand" href="index.html">
+        <img src="assets/images/nirnay-ai-logo.png" alt="Nirnay AI Logo" />
+        <span>Nirnay AI<small>Civic Intelligence Platform</small></span>
+      </a>
+      <div class="navlinks">
+        <a href="index.html" data-i18n="navHome">Home</a>
+        <a href="officer.html" data-i18n="navMyGrievances">Officer Inbox</a>
+        <a class="active" href="analytics.html" data-i18n="navAnalytics">Admin Dashboard</a>
+      </div>
+    </nav>
+
+    <main class="container page" style="max-width: 1240px;">
+      <div class="page-head" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+        <div>
+          <h1>System Analytics & Oversight</h1>
+          <p>Real-time municipal grievance distribution, AI performance, officer workload, and geographic hotspots.</p>
+        </div>
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <a href="officer.html" class="btn btn-secondary">Go to Officer Inbox</a>
+          <span class="badge-role-admin">Authenticated Admin</span>
+        </div>
+      </div>
+
+      <!-- Real Metric Stat Cards -->
+      <section class="stats-grid">
+        <div class="stat-card">
+          <small>Total System Complaints</small>
+          <div id="totalCount" class="value">0</div>
+        </div>
+
+        <div class="stat-card">
+          <small>Pending Review</small>
+          <div id="pendingCount" class="value" style="color: var(--amber-600);">0</div>
+        </div>
+
+        <div class="stat-card">
+          <small>In Progress</small>
+          <div id="progressCount" class="value" style="color: var(--blue-600);">0</div>
+        </div>
+
+        <div class="stat-card">
+          <small>Resolved / Closed</small>
+          <div id="resolvedCount" class="value" style="color: var(--green-600);">0</div>
+        </div>
+
+        <div class="stat-card">
+          <small>High / Critical Priority</small>
+          <div id="highPrioCount" class="value" style="color: var(--red-600);">0</div>
+        </div>
+      </section>
+
+      <!-- Chart.js Visualization Grid -->
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px;">
+        <div class="card">
+          <h3 style="margin-top: 0; font-size: 16px;">Department Workload Distribution</h3>
+          <div class="chart-container">
+            <canvas id="deptChart"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top: 0; font-size: 16px;">Grievance Status Breakdown</h3>
+          <div class="chart-container">
+            <canvas id="statusChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Geographic Map Section -->
+      <div class="card" style="margin-bottom: 24px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+          <div>
+            <h3 style="margin: 0; font-size: 16px;">Civic Issue Hotspots</h3>
+            <p style="font-size: 12px; color: var(--slate-500); margin: 4px 0 0;">
+              Geographic concentration of reported civic issues.
+            </p>
+          </div>
+          <span class="badge progress">Spatial Hotspot Mapping Active</span>
+        </div>
+
+        <div id="adminMap"></div>
+        <div id="mapStatus" style="font-size: 12px; color: var(--slate-500); margin-top: 10px;">Loading map markers...</div>
+      </div>
+
+      <!-- OFFICER MANAGEMENT SECTION -->
+      <div class="card" id="officerManagementSection" style="margin-bottom: 24px; padding: 0; overflow: hidden;">
+        <div style="padding: 18px 24px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+          <div>
+            <h3 style="margin: 0; font-size: 16px;">Staff & Officer Account Management</h3>
+            <p style="font-size: 12px; color: var(--slate-500); margin: 2px 0 0;">
+              Create, edit, assign departments, and activate or deactivate Staff Officers.
+            </p>
+          </div>
+          <button class="btn small btn-primary" onclick="toggleAddOfficerForm()">
+            + Create New Officer
+          </button>
+        </div>
+
+        <!-- Add Officer Inline Form (Hidden by default) -->
+        <div id="addOfficerCard" style="display: none; background: var(--slate-50); border-bottom: 1px solid var(--border-color); padding: 20px;">
+          <h4 style="margin-top: 0; font-size: 14px; color: var(--navy-900);">Create New Officer Account</h4>
+          <form id="createOfficerForm" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: flex-end;">
+            <div class="field" style="margin: 0;">
+              <label for="newOffUsername">Username *</label>
+              <input id="newOffUsername" type="text" required placeholder="e.g. officer_rahul" />
+            </div>
+            <div class="field" style="margin: 0;">
+              <label for="newOffEmail">Official Email *</label>
+              <input id="newOffEmail" type="email" required placeholder="e.g. rahul@gov.in" />
+            </div>
+            <div class="field" style="margin: 0;">
+              <label for="newOffPassword">Password *</label>
+              <input id="newOffPassword" type="password" required placeholder="Set password" />
+            </div>
+            <div class="field" style="margin: 0;">
+              <label for="newOffDeptSelect">Department</label>
+              <select id="newOffDeptSelect" style="height: 48px;">
+                <option value="">Select Department</option>
+              </select>
+            </div>
+            <div class="field" style="margin: 0;">
+              <label for="newOffRoleSelect">Role</label>
+              <select id="newOffRoleSelect" style="height: 48px;">
+                <option value="OFFICER" selected>Officer</option>
+                <option value="ADMIN">Admin</option>
+              </select>
+            </div>
+            <div>
+              <button type="submit" class="btn small btn-success" style="width: 100%; height: 48px;">Save Staff Account</button>
+            </div>
+          </form>
+          <div id="createOfficerMsg" style="font-size: 12px; margin-top: 10px; font-weight: 600;"></div>
+        </div>
+
+        <!-- Officers List Table -->
+        <div class="table-wrap" style="border: none; border-radius: 0;">
+          <table>
+            <thead>
+              <tr>
+                <th>User ID</th>
+                <th>Username</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Assigned Department</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="officersTableBody">
+              <tr><td colspan="7" style="text-align:center; padding: 24px; color: var(--slate-500);">Loading officer accounts...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- SYSTEM GRIEVANCES & PDF REPORTS SECTION -->
+      <div class="card" style="margin-bottom: 24px; padding: 0; overflow: hidden;">
+        <div style="padding: 18px 24px; border-bottom: 1px solid var(--border-color);">
+          <h3 style="margin: 0; font-size: 16px;">System Grievances & PDF Reports</h3>
+          <p style="font-size: 12px; color: var(--slate-500); margin: 2px 0 0;">
+            Generate and download official PDF reports for any grievance in the system.
+          </p>
+        </div>
+        <div class="table-wrap" style="border: none; border-radius: 0;">
+          <table>
+            <thead>
+              <tr>
+                <th>Grievance ID</th>
+                <th>Title</th>
+                <th>Department</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminGrievanceTableBody">
+              <tr><td colspan="6" style="padding: 24px; text-align:center; color: var(--slate-500);">Loading system grievances...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- DEPARTMENT MANAGEMENT SECTION -->
+      <div class="card" id="deptManagementSection" style="margin-bottom: 32px; padding: 24px;">
+        <h3 style="margin-top: 0; font-size: 16px;">Department Management</h3>
+        <p style="font-size: 12px; color: var(--slate-500); margin-bottom: 16px;">
+          Add new municipal departments for AI triage classification and officer assignments.
+        </p>
+
+        <form id="createDeptForm" style="display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 20px;">
+          <div class="field" style="flex: 1; min-width: 200px; margin: 0;">
+            <label for="newDeptName">Department Name *</label>
+            <input id="newDeptName" type="text" required placeholder="e.g. Urban Planning" />
+          </div>
+          <div class="field" style="flex: 2; min-width: 260px; margin: 0;">
+            <label for="newDeptDesc">Description</label>
+            <input id="newDeptDesc" type="text" placeholder="Brief description of department scope" />
+          </div>
+          <div>
+            <button type="submit" class="btn small btn-primary" style="padding: 12px 18px; height: 48px;">+ Add Department</button>
+          </div>
+        </form>
+        <div id="createDeptMsg" style="font-size: 12px; margin-bottom: 14px; font-weight: 600;"></div>
+
+        <div id="departmentsContainer" style="display: flex; flex-wrap: wrap; gap: 10px;">
+          <div style="font-size: 12px; color: var(--slate-500);">Loading departments...</div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p style="margin: 0; color: var(--slate-500); font-size: 13px;">
+          © 2026 Nirnay AI Civic Portal. Official Municipal AI Decision Support & Complaint Resolution System.
+        </p>
+      </div>
+    </footer>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/api.js"></script>
+    <script>
+      let adminMap = null;
+      let availableDepartments = [];
+
+      document.addEventListener("DOMContentLoaded", async () => {
+        // Enforce Staff/Admin Access
+        const token = getToken();
+        const role = getAuthRole();
+
+        if (!token) {
+          alert("Access Restricted: Please log in with an authorized Staff/Admin account.");
+          window.location.href = "staff-login.html";
+          return;
+        }
+
+        if (role === "citizen") {
+          alert("Access Denied: Citizen accounts are not authorized to view the Admin Dashboard.");
+          window.location.href = "citizen-dashboard.html";
+          return;
+        }
+
+        await loadAnalyticsData();
+        await loadDepartments();
+        if (role === "admin") {
+          await loadOfficersList();
+          if (document.getElementById("deptManagementSection")) document.getElementById("deptManagementSection").style.display = "block";
+          if (document.getElementById("officerManagementSection")) document.getElementById("officerManagementSection").style.display = "block";
+        } else {
+          if (document.getElementById("deptManagementSection")) document.getElementById("deptManagementSection").style.display = "none";
+          if (document.getElementById("officerManagementSection")) document.getElementById("officerManagementSection").style.display = "none";
+        }
+
+        setupAdminForms();
+      });
+
+      async function loadAnalyticsData() {
+        try {
+          const res = await apiFetch("/analytics/");
+          if (!res.ok) return;
+
+          const data = res.data;
+          const summary = data.summary || {};
+          const scope = data.scope || {};
+
+          // Update summary counts
+          document.getElementById("totalCount").textContent = summary.total || 0;
+          document.getElementById("pendingCount").textContent = summary.pending || 0;
+          document.getElementById("progressCount").textContent = summary.in_progress || 0;
+          document.getElementById("resolvedCount").textContent = summary.resolved || 0;
+          document.getElementById("highPrioCount").textContent = summary.high_priority || 0;
+
+          // Render charts & map
+          renderDeptChart(data.department_workload || {});
+          renderStatusChart(data.status_breakdown || {});
+          renderAdminMap(data.geographic_hotspots || []);
+
+          // Render system grievances table
+          const grievancesRes = await apiFetch("/grievances/");
+          if (grievancesRes.ok) {
+            const grievances = grievancesRes.data.results || grievancesRes.data || [];
+            const adminTbody = document.getElementById("adminGrievanceTableBody");
+            if (adminTbody) {
+              adminTbody.innerHTML = "";
+              if (grievances.length === 0) {
+                adminTbody.innerHTML = `<tr><td colspan="6" style="padding: 24px; text-align:center; color: var(--slate-500);">No grievances available in scope.</td></tr>`;
+              } else {
+                grievances.forEach(g => {
+                  const tr = document.createElement("tr");
+                  const ai = g.ai_analysis || {};
+                  const deptName = ai.department_name || (g.assignments && g.assignments[0] ? g.assignments[0].department_name : "Unassigned");
+                  const gNum = g.grievance_number || `GRV-${g.id}`;
+                  const statusClass = (g.status === "RESOLVED" || g.status === "CLOSED") ? "resolved" : (g.status === "IN_PROGRESS" ? "progress" : "submitted");
+                  const prioClass = (g.priority || "").toLowerCase() === "high" || (g.priority || "").toLowerCase() === "critical" ? "critical" : "medium";
+
+                  tr.innerHTML = `
+                    <td style="font-weight: 700; color: var(--blue-600);">${escapeHtml(gNum)}</td>
+                    <td style="font-weight: 500; color: var(--navy-900);">${escapeHtml(g.title)}</td>
+                    <td>${escapeHtml(deptName)}</td>
+                    <td><span class="badge ${prioClass}">${g.priority || 'MEDIUM'}</span></td>
+                    <td><span class="badge ${statusClass}">${(g.status || 'SUBMITTED').replace(/_/g, ' ')}</span></td>
+                    <td>
+                      <div style="display:flex; gap: 6px;">
+                        <button class="btn small btn-dark" onclick="downloadGrievanceReport(${g.id}, this)">
+                          <svg class="icon-svg" style="width:13px;height:13px;" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                          PDF
+                        </button>
+                        <a href="officers/complaint-view.html?id=${gNum}" class="btn small btn-secondary">
+                          Review
+                        </a>
+                      </div>
+                    </td>
+                  `;
+                  adminTbody.appendChild(tr);
+                });
+              }
+            }
+          }
+
+        } catch (e) {
+          console.error("Error loading analytics data:", e);
+        }
+      }
+
+      function renderDeptChart(deptCounts) {
+        const ctx = document.getElementById("deptChart").getContext("2d");
+        const labels = Object.keys(deptCounts).length > 0 ? Object.keys(deptCounts) : ["General"];
+        const data = Object.values(deptCounts).length > 0 ? Object.values(deptCounts) : [0];
+
+        new Chart(ctx, {
+          type: "bar",
+          data: {
+            labels: labels,
+            datasets: [{
+              label: "Grievances per Department",
+              data: data,
+              backgroundColor: "#2563eb",
+              borderRadius: 6
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } }
+          }
+        });
+      }
+
+      function renderStatusChart(statusCounts) {
+        const ctx = document.getElementById("statusChart").getContext("2d");
+        new Chart(ctx, {
+          type: "doughnut",
+          data: {
+            labels: ["Pending", "In Progress", "Resolved"],
+            datasets: [{
+              data: [
+                (statusCounts.SUBMITTED || 0) + (statusCounts.ASSIGNED || 0) + (statusCounts.AI_PROCESSING || 0),
+                statusCounts.IN_PROGRESS || 0,
+                (statusCounts.RESOLVED || 0) + (statusCounts.CLOSED || 0)
+              ],
+              backgroundColor: ["#d97706", "#2563eb", "#16a34a"]
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false
+          }
+        });
+      }
+
+      function renderAdminMap(markers) {
+        const mapEl = document.getElementById("adminMap");
+        const mapStatus = document.getElementById("mapStatus");
+        if (!mapEl || typeof L === "undefined") return;
+
+        if (adminMap) {
+          adminMap.remove();
+          adminMap = null;
+        }
+
+        const validMarkers = (markers || []).filter(m => m && (m.latitude !== undefined || m.lat !== undefined));
+        const defaultLat = validMarkers.length > 0 ? (validMarkers[0].latitude || validMarkers[0].lat) : 28.6139;
+        const defaultLng = validMarkers.length > 0 ? (validMarkers[0].longitude || validMarkers[0].lng) : 77.2090;
+
+        adminMap = L.map("adminMap").setView([defaultLat, defaultLng], validMarkers.length > 0 ? 11 : 6);
+
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution: "© OpenStreetMap contributors"
+        }).addTo(adminMap);
+
+        setTimeout(() => {
+          if (adminMap) adminMap.invalidateSize();
+        }, 300);
+
+        if (validMarkers.length === 0) {
+          if (mapStatus) mapStatus.textContent = "📍 No grievance location coordinates recorded in database yet.";
+          return;
+        }
+
+        validMarkers.forEach(m => {
+          const lat = m.latitude !== undefined ? m.latitude : m.lat;
+          const lng = m.longitude !== undefined ? m.longitude : m.lng;
+          const gNum = m.grievance_number || `GRV#${m.id}`;
+          
+          const popupContent = `
+            <div style="font-family: sans-serif; font-size: 13px; line-height: 1.4;">
+              <strong style="color: var(--blue-600); font-size: 14px;">${escapeHtml(gNum)}</strong><br>
+              <b>Title:</b> ${escapeHtml(m.title)}<br>
+              <b>Department:</b> ${escapeHtml(m.department || "General")}<br>
+              <b>Priority:</b> <span class="badge ${((m.priority || 'medium').toLowerCase() === 'high' || (m.priority || '').toLowerCase() === 'critical') ? 'critical' : 'medium'}">${m.priority || 'MEDIUM'}</span><br>
+              <b>Status:</b> ${escapeHtml((m.status || "SUBMITTED").replace(/_/g, ' '))}<br>
+              <b>Location:</b> ${escapeHtml(m.address || `Lat ${lat}, Lng ${lng}`)}
+            </div>
+          `;
+
+          L.marker([lat, lng]).addTo(adminMap).bindPopup(popupContent);
+        });
+
+        if (mapStatus) mapStatus.textContent = `📍 Displaying ${validMarkers.length} grievance location marker(s) on map.`;
+      }
+
+      // --- OFFICER MANAGEMENT FUNCTIONS ---
+      async function loadOfficersList() {
+        const tableBody = document.getElementById("officersTableBody");
+        if (!tableBody) return;
+
+        try {
+          const res = await apiFetch("/auth/officers/");
+          if (!res.ok) {
+            tableBody.innerHTML = `<tr><td colspan="7" style="text-align:center; color: var(--red-600); padding: 24px;">Failed to load officer accounts (${res.status}).</td></tr>`;
+            return;
+          }
+
+          const officers = res.data || [];
+          if (officers.length === 0) {
+            tableBody.innerHTML = `<tr><td colspan="7" style="text-align:center; color: var(--slate-500); padding: 24px;">No staff officer accounts created yet. Use '+ Create New Officer' button above.</td></tr>`;
+            return;
+          }
+
+          tableBody.innerHTML = "";
+          officers.forEach(off => {
+            const row = document.createElement("tr");
+
+            const roleBadge = off.role === "ADMIN" ? `<span class="badge-role-admin">ADMIN</span>` : `<span class="badge-role-officer">OFFICER</span>`;
+            const statusBadge = off.is_active ? `<span class="badge-active">Active</span>` : `<span class="badge-inactive">Deactivated</span>`;
+
+            let deptOptionsHtml = `<option value="">Unassigned</option>`;
+            availableDepartments.forEach(d => {
+              deptOptionsHtml += `<option value="${d.id}" ${off.department_id === d.id ? 'selected' : ''}>${escapeHtml(d.name)}</option>`;
+            });
+
+            row.innerHTML = `
+              <td style="font-weight: 600;">#${off.id}</td>
+              <td style="font-weight: 700; color: var(--navy-900);">${escapeHtml(off.username)}</td>
+              <td style="color: var(--slate-600);">${escapeHtml(off.email || "No email")}</td>
+              <td>${roleBadge}</td>
+              <td>
+                <select onchange="updateOfficerDept(${off.id}, this.value)" style="padding: 4px 8px; font-size: 12px; height: 34px;">
+                  ${deptOptionsHtml}
+                </select>
+              </td>
+              <td>${statusBadge}</td>
+              <td>
+                <div style="display:flex; gap: 6px;">
+                  <button class="btn small ${off.is_active ? 'btn-warning' : 'btn-success'}" onclick="toggleOfficerActive(${off.id}, ${!off.is_active})">
+                    ${off.is_active ? 'Deactivate' : 'Activate'}
+                  </button>
+                  <button class="btn small btn-danger" onclick="deleteOfficer(${off.id}, '${escapeHtml(off.username)}')">
+                    Remove
+                  </button>
+                </div>
+              </td>
+            `;
+            tableBody.appendChild(row);
+          });
+
+        } catch (e) {
+          console.error("Error loading officers:", e);
+        }
+      }
+
+      function toggleAddOfficerForm() {
+        const card = document.getElementById("addOfficerCard");
+        if (card) {
+          card.style.display = card.style.display === "none" ? "block" : "none";
+        }
+      }
+
+      async function updateOfficerDept(officerId, deptId) {
+        try {
+          const res = await apiFetch(`/auth/officers/${officerId}/`, {
+            method: "PATCH",
+            body: { department_id: deptId ? parseInt(deptId) : null }
+          });
+          if (res.ok) {
+            await loadOfficersList();
+          } else {
+            alert("Failed to update officer department.");
+          }
+        } catch (e) {
+          alert("Error connecting to server.");
+        }
+      }
+
+      async function toggleOfficerActive(officerId, newStatus) {
+        try {
+          const res = await apiFetch(`/auth/officers/${officerId}/`, {
+            method: "PATCH",
+            body: { is_active: newStatus }
+          });
+          if (res.ok) {
+            await loadOfficersList();
+          } else {
+            alert("Failed to update officer status.");
+          }
+        } catch (e) {
+          alert("Error connecting to server.");
+        }
+      }
+
+      async function deleteOfficer(officerId, username) {
+        if (!confirm(`Are you sure you want to remove officer '${username}'?`)) return;
+        try {
+          const res = await apiFetch(`/auth/officers/${officerId}/`, {
+            method: "DELETE"
+          });
+          if (res.ok) {
+            await loadOfficersList();
+          } else {
+            alert("Failed to remove officer.");
+          }
+        } catch (e) {
+          alert("Error connecting to server.");
+        }
+      }
+
+      // --- DEPARTMENT MANAGEMENT FUNCTIONS ---
+      async function loadDepartments() {
+        const container = document.getElementById("departmentsContainer");
+        const select = document.getElementById("newOffDeptSelect");
+        if (!container) return;
+
+        try {
+          const res = await apiFetch("/grievances/departments/");
+          if (!res.ok) return;
+
+          availableDepartments = res.data || [];
+          container.innerHTML = "";
+          if (select) select.innerHTML = `<option value="">Select Department</option>`;
+
+          availableDepartments.forEach(d => {
+            const pill = document.createElement("span");
+            pill.style.cssText = "background: #ffffff; border: 1px solid var(--slate-300); padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; color: var(--navy-900); shadow: var(--shadow-xs);";
+            pill.textContent = `🏢 ${d.name}`;
+            container.appendChild(pill);
+
+            if (select) {
+              const opt = document.createElement("option");
+              opt.value = d.id;
+              opt.textContent = d.name;
+              select.appendChild(opt);
+            }
+          });
+
+        } catch (e) {
+          console.error("Error loading departments:", e);
+        }
+      }
+
+      function setupAdminForms() {
+        const createOfficerForm = document.getElementById("createOfficerForm");
+        if (createOfficerForm) {
+          createOfficerForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const username = document.getElementById("newOffUsername").value.trim();
+            const email = document.getElementById("newOffEmail").value.trim();
+            const password = document.getElementById("newOffPassword").value;
+            const department_id = document.getElementById("newOffDeptSelect").value;
+            const role = document.getElementById("newOffRoleSelect").value;
+            const msgEl = document.getElementById("createOfficerMsg");
+
+            msgEl.style.color = "var(--blue-600)";
+            msgEl.textContent = "Creating staff account...";
+
+            try {
+              const res = await apiFetch("/auth/officers/", {
+                method: "POST",
+                body: { username, email, password, department_id, role }
+              });
+
+              if (res.ok) {
+                msgEl.style.color = "var(--green-600)";
+                msgEl.textContent = `Success: ${res.data.message || 'Officer created successfully.'}`;
+                createOfficerForm.reset();
+                setTimeout(() => {
+                  toggleAddOfficerForm();
+                  loadOfficersList();
+                  msgEl.textContent = "";
+                }, 1000);
+              } else {
+                msgEl.style.color = "var(--red-600)";
+                msgEl.textContent = res.data.error || "Failed to create officer account.";
+              }
+            } catch (err) {
+              msgEl.style.color = "var(--red-600)";
+              msgEl.textContent = "Server connection error.";
+            }
+          });
+        }
+
+        const createDeptForm = document.getElementById("createDeptForm");
+        if (createDeptForm) {
+          createDeptForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const name = document.getElementById("newDeptName").value.trim();
+            const description = document.getElementById("newDeptDesc").value.trim();
+            const msgEl = document.getElementById("createDeptMsg");
+
+            msgEl.style.color = "var(--blue-600)";
+            msgEl.textContent = "Adding department...";
+
+            try {
+              const res = await apiFetch("/grievances/departments/", {
+                method: "POST",
+                body: { name, description }
+              });
+
+              if (res.ok) {
+                msgEl.style.color = "var(--green-600)";
+                msgEl.textContent = `Department '${name}' added successfully.`;
+                createDeptForm.reset();
+                await loadDepartments();
+                await loadOfficersList();
+              } else {
+                msgEl.style.color = "var(--red-600)";
+                msgEl.textContent = res.data.name ? res.data.name[0] : (res.data.error || "Failed to add department.");
+              }
+            } catch (err) {
+              msgEl.style.color = "var(--red-600)";
+              msgEl.textContent = "Server connection error.";
+            }
+          });
+        }
+      }
+
+      function escapeHtml(str) {
+        if (!str) return "";
+        return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+    </script>
+  </body>
+</html>

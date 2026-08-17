@@ -1,0 +1,26 @@
+# Environment files
+.env
+
+# Python bytecode & cache
+*.pyc
+__pycache__/
+.pytest_cache/
+
+# Databases & Backups
+*.sqlite3
+db.sqlite3
+docs/backups/*.sql
+*.sql
+
+# Virtual environments
+venv/
+.venv/
+.venv-*/
+fastapi_app/.venv/
+
+# Media & temporary files
+/media/
+/scratch/
+*.log
+*.zip
+Complaint_ML_API/

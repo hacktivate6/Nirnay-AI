@@ -1,0 +1,128 @@
+.officer-layout {
+    display: flex;
+    min-height: 100vh;
+}
+
+.sidebar {
+    width: 245px;
+    background: var(--navy);
+    color: white;
+    padding: 20px 15px;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+}
+
+.sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 35px;
+    padding: 5px;
+}
+
+.sidebar-brand img {
+    width: 40px;
+}
+
+.sidebar-brand strong {
+    font-size: 14px;
+}
+
+.sidebar-link {
+    display: block;
+    padding: 12px 14px;
+    margin-bottom: 5px;
+    border-radius: 7px;
+    color: #c7d4e8;
+    font-size: 13px;
+}
+
+.sidebar-link:hover,
+.sidebar-link.active {
+    background: var(--primary);
+    color: white;
+}
+
+.officer-main {
+    margin-left: 245px;
+    width: calc(100% - 245px);
+}
+
+.officer-topbar {
+    height: 70px;
+    background: white;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 30px;
+}
+
+.officer-content {
+    padding: 30px;
+}
+
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.stat-card {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+}
+
+.stat-card small {
+    color: var(--muted);
+}
+
+.stat-card h2 {
+    margin-top: 7px;
+    font-size: 28px;
+}
+
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 20px;
+}
+
+@media(max-width: 900px) {
+
+    .sidebar {
+        width: 70px;
+    }
+
+    .sidebar-brand strong,
+    .sidebar-link span {
+        display: none;
+    }
+
+    .officer-main {
+        margin-left: 70px;
+        width: calc(100% - 70px);
+    }
+
+    .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .dashboard-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media(max-width: 600px) {
+    .stats-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .officer-content {
+        padding: 15px;
+    }
+}

@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nirnay AI — Submit Grievance</title>
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="stylesheet" href="css/style.css" />
+    <!-- Leaflet OpenStreetMap CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  </head>
+  <body>
+    <nav class="navbar">
+      <a class="brand" href="index.html">
+        <img src="assets/images/nirnay-ai-logo.png" alt="Nirnay AI Logo" />
+        <span>Nirnay AI<small>Civic Intelligence Platform</small></span>
+      </a>
+      <div class="navlinks">
+        <a href="index.html" data-i18n="navHome">Home</a>
+        <a href="track.html" data-i18n="navTrack">Track</a>
+        <a href="public-works.html" data-i18n="navPublicWorks">Public Works</a>
+        <a href="login.html" data-i18n="navLogin">Login</a>
+        <a href="register.html" data-i18n="navRegister">Register</a>
+        <a href="staff-login.html" class="btn small btn-secondary" data-i18n="navOfficerPortal">Officer Portal</a>
+      </div>
+    </nav>
+
+    <main class="container page" style="max-width: 1120px;">
+      <div class="page-head">
+        <h1>Submit a Grievance</h1>
+        <p>Describe your issue in your own words. Nirnay AI will automatically analyze, route, and assign priority.</p>
+      </div>
+
+      <!-- Step Wizard Header -->
+      <div class="wizard-steps">
+        <div class="wizard-step active">
+          <div class="wizard-step-num">01</div>
+          <div>Describe Issue</div>
+        </div>
+        <div class="wizard-step active">
+          <div class="wizard-step-num">02</div>
+          <div>Location</div>
+        </div>
+        <div class="wizard-step active">
+          <div class="wizard-step-num">03</div>
+          <div>Evidence</div>
+        </div>
+        <div class="wizard-step active">
+          <div class="wizard-step-num">04</div>
+          <div>Submit</div>
+        </div>
+      </div>
+
+      <div class="complaint-layout" style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px;">
+        <!-- Left Main Form -->
+        <form id="complaintForm" class="card" style="padding: 32px;">
+
+          <div class="field">
+            <label for="title">Grievance Title (Optional)</label>
+            <input id="title" type="text" placeholder="Enter title or leave blank for AI to auto-generate summary title" />
+          </div>
+
+          <!-- Optional Voice Input Card -->
+          <div class="field" style="background: var(--slate-50); border: 1px solid var(--slate-200); padding: 20px; border-radius: var(--radius-md); margin-bottom: 24px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+              <label style="color: var(--navy-900); font-weight: 700; font-size: 15px; margin: 0;" data-i18n="describeVoiceTitle">Describe by Voice</label>
+              <span class="badge badge-ai">Voice-to-Text Active</span>
+            </div>
+            <p style="font-size: 12.5px; color: var(--slate-500); margin-bottom: 14px;">Record audio or upload a recording. Speech transcript will auto-populate the complaint description.</p>
+            
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+              <button type="button" id="recordVoiceBtn" class="btn small btn-danger" style="display: flex; align-items: center; gap: 6px;">
+                <svg class="icon-svg" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                <span data-i18n="startRecordingBtn">Start Recording</span>
+              </button>
+              
+              <label class="btn small btn-secondary" style="margin: 0; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                <svg class="icon-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span data-i18n="uploadAudioBtn">Upload Audio</span>
+                <input type="file" id="voiceAudioInput" accept="audio/*,.wav,.mp3,.m4a,.webm,.ogg" style="display: none;" />
+              </label>
+
+              <span id="voiceTimerBadge" style="display: none; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; font-weight: 700; font-family: monospace; font-size: 13px; padding: 4px 10px; border-radius: var(--radius-sm); align-items: center; gap: 6px;">
+                🔴 Recording... <span id="voiceTimer">00:00</span>
+              </span>
+            </div>
+
+            <div id="voiceStatus" style="font-size: 12px; font-weight: 600; color: var(--slate-600); margin-top: 10px;"></div>
+
+            <!-- Speech Transcript Container -->
+            <div id="transcriptPreviewContainer" style="display: none; margin-top: 14px; background: #ffffff; border: 1px solid var(--slate-300); border-radius: var(--radius-md); padding: 16px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <label style="font-size: 13px; font-weight: 700; color: var(--navy-900); margin: 0;">Speech Transcript</label>
+                <span id="transcriptLangBadge" style="font-size: 11px; font-weight: 600; color: var(--blue-600); background: #e0f2fe; padding: 2px 8px; border-radius: 4px;"></span>
+              </div>
+              <textarea id="transcriptTextarea" rows="3" style="width: 100%; font-size: 13.5px; padding: 12px; border: 1px solid var(--slate-300); border-radius: var(--radius-sm); margin-bottom: 12px; box-sizing: border-box;" placeholder="Transcript will appear here..."></textarea>
+              <div style="display: flex; gap: 8px;">
+                <button type="button" id="useTranscriptBtn" class="btn small btn-primary">Use Transcript</button>
+                <button type="button" id="appendTranscriptBtn" class="btn small btn-secondary">Append to Description</button>
+                <button type="button" id="clearTranscriptBtn" class="btn small btn-secondary" style="color: var(--red-600);">Clear</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="description" data-i18n="detailedDescriptionTitle">Detailed Description</label>
+            <textarea id="description" required rows="5" data-i18n="descriptionPlaceholder" placeholder="Describe your problem in your own words (what happened, how long it has been present, severity)..."></textarea>
+          </div>
+
+          <!-- Location Card Section -->
+          <div class="field" style="margin-top: 28px;">
+            <label style="font-size: 15px; font-weight: 700;">Where is the issue?</label>
+            <p style="font-size: 12.5px; color: var(--slate-500); margin-bottom: 14px;">Choose location option or select a pin point on the map below.</p>
+
+            <div style="display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap;">
+              <button type="button" id="useGeoBtn" class="btn small btn-secondary">
+                <svg class="icon-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+                <span data-i18n="useCurrentLocationBtn">Use My Current Location</span>
+              </button>
+            </div>
+
+            <div class="field" style="margin-bottom: 12px;">
+              <input id="locationAddress" type="text" data-i18n="addressPlaceholder" placeholder="Street address, landmark, locality name" />
+            </div>
+
+            <div id="mapPicker" style="height: 220px; width: 100%; border-radius: var(--radius-md); border: 1px solid var(--slate-300);"></div>
+
+            <!-- Compact Information Panel -->
+            <div id="locationStatus" style="background: var(--slate-100); border: 1px solid var(--slate-200); border-radius: var(--radius-sm); padding: 10px 14px; margin-top: 10px; font-size: 12px; color: var(--slate-700);">
+              <strong>Location Captured:</strong> Click on map or press button above to pick coordinates.
+            </div>
+
+            <input type="hidden" id="latitude" />
+            <input type="hidden" id="longitude" />
+          </div>
+
+          <!-- Drag-and-Drop Evidence Upload -->
+          <div class="field" style="margin-top: 28px;">
+            <label style="font-size: 15px; font-weight: 700;">Add Supporting Evidence (Optional)</label>
+            <div class="upload-dropzone" onclick="document.getElementById('evidence').click()">
+              <input id="evidence" type="file" accept="image/*,.pdf" style="display: none;" />
+              <svg class="icon-svg" style="width: 32px; height: 32px; color: var(--blue-600); margin-bottom: 8px;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <div style="font-weight: 600; color: var(--navy-900);">Upload a photo, document or PDF</div>
+              <div style="font-size: 12px; color: var(--slate-500); margin-top: 4px;">Supported formats: JPG, PNG, JPEG, PDF up to 5MB</div>
+            </div>
+            <div id="fileName" class="file-preview-card" style="display: none;"></div>
+          </div>
+
+          <!-- Citizen Privacy Level Control -->
+          <div class="field" style="margin-top: 28px; background: var(--slate-50); border: 1px solid var(--slate-200); padding: 20px; border-radius: var(--radius-md);">
+            <label style="font-size: 15px; font-weight: 700; color: var(--navy-900); display: block; margin-bottom: 6px;">
+              🔒 Citizen Privacy Setting
+            </label>
+            <p style="font-size: 12.5px; color: var(--slate-500); margin-bottom: 14px;">
+              Control how your grievance data appears on public civic tracking and open maps.
+            </p>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;">
+              <label style="display: flex; gap: 10px; padding: 14px; background: #ffffff; border: 2px solid var(--blue-500); border-radius: 10px; cursor: pointer;">
+                <input type="radio" name="privacySelect" value="PUBLIC" checked style="margin-top: 3px;" />
+                <div>
+                  <strong style="font-size: 13.5px; color: var(--navy-900); display: block;" data-i18n="privacyPublicTitle">PUBLIC CIVIC ISSUE</strong>
+                  <small style="font-size: 11.5px; color: var(--slate-600); display: block; margin-top: 2px;" data-i18n="privacyPublicDesc">Appears on public map and civic analytics to help track local community issues.</small>
+                </div>
+              </label>
+
+              <label style="display: flex; gap: 10px; padding: 14px; background: #ffffff; border: 2px solid var(--slate-300); border-radius: 10px; cursor: pointer;">
+                <input type="radio" name="privacySelect" value="PROTECTED" style="margin-top: 3px;" />
+                <div>
+                  <strong style="font-size: 13.5px; color: var(--navy-900); display: block;" data-i18n="privacyProtectedTitle">PROTECTED GRIEVANCE</strong>
+                  <small style="font-size: 11.5px; color: var(--slate-600); display: block; margin-top: 2px;" data-i18n="privacyProtectedDesc">Processable by authorized officers, but citizen identity and exact house address remain hidden from public users.</small>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Submission Button -->
+          <div style="margin-top: 32px;">
+            <button id="submitBtn" class="btn btn-primary" type="submit" style="width: 100%; height: 50px; font-size: 15px;" data-i18n="submitGrievanceBtn">
+              Submit Grievance →
+            </button>
+            <div id="complaintMessage" style="margin-top: 14px;"></div>
+          </div>
+        </form>
+
+        <!-- Right Side AI Triage Info Card -->
+        <aside>
+          <div class="card" style="position: sticky; top: 88px; background: #ffffff; border-left: 4px solid var(--ai-accent);">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+              <svg class="icon-svg" style="color: var(--ai-accent);" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/></svg>
+              <h3 style="margin: 0; font-size: 16px; color: var(--navy-900);">Nirnay AI Decision Support</h3>
+            </div>
+            <p style="font-size: 12px; color: var(--slate-500); margin-bottom: 18px; line-height: 1.5;">
+              Upon submission, our NLP engine automatically classifies the responsible department, assesses urgency priority, and scans OCR evidence text.
+            </p>
+
+            <div style="display: flex; flex-direction: column; gap: 16px; font-size: 13px;">
+              <div>
+                <small style="color: var(--slate-500); font-weight: 600; display: block; margin-bottom: 2px;">CLASSIFIED DEPARTMENT</small>
+                <strong id="aiDept" style="color: var(--blue-600);">Auto-assigned on submission</strong>
+              </div>
+
+              <div>
+                <small style="color: var(--slate-500); font-weight: 600; display: block; margin-bottom: 4px;">URGENCY PRIORITY</small>
+                <span id="aiPriority" class="badge pending">Auto-assessed</span>
+              </div>
+
+              <div>
+                <small style="color: var(--slate-500); font-weight: 600; display: block; margin-bottom: 2px;">CONFIDENCE SCORE</small>
+                <strong id="aiConfidence">--</strong>
+              </div>
+
+              <div>
+                <small style="color: var(--slate-500); font-weight: 600; display: block; margin-bottom: 2px;">AI ANALYSIS SUMMARY</small>
+                <span id="aiSummary" style="color: var(--slate-700);">Will generate live after submit...</span>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p style="margin: 0; color: var(--slate-500); font-size: 13px;">
+          © 2026 Nirnay AI Civic Portal. Official Municipal AI Decision Support & Complaint Resolution System.
+        </p>
+      </div>
+    </footer>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/complaint.js"></script>
+  </body>
+</html>

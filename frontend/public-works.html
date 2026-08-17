@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nirnay AI — Participatory Public Works</title>
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="stylesheet" href="css/style.css" />
+    <style>
+      .proposal-card {
+        background: #ffffff;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-lg);
+        padding: 24px;
+        margin-bottom: 20px;
+        box-shadow: var(--shadow-sm);
+        transition: var(--transition);
+      }
+      .proposal-card:hover {
+        box-shadow: var(--shadow-md);
+      }
+      .support-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: var(--radius-sm);
+        background: var(--blue-50);
+        color: var(--blue-600);
+        font-weight: 600;
+        font-size: 13px;
+        border: 1px solid var(--blue-100);
+        cursor: pointer;
+        transition: var(--transition);
+      }
+      .support-badge:hover {
+        background: var(--blue-100);
+      }
+      .support-badge.voted {
+        background: var(--blue-600);
+        color: #ffffff;
+      }
+      .status-tag {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 4px 8px;
+        border-radius: 6px;
+        text-transform: uppercase;
+      }
+      .status-PROPOSED { background: var(--slate-100); color: var(--slate-700); border: 1px solid var(--slate-200); }
+      .status-UNDER_REVIEW { background: var(--amber-50); color: var(--amber-700); border: 1px solid var(--amber-100); }
+      .status-APPROVED { background: var(--teal-50); color: var(--teal-600); border: 1px solid var(--teal-100); }
+      .status-FUNDED { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+      .status-IN_PROGRESS { background: var(--blue-50); color: var(--blue-800); border: 1px solid var(--blue-100); }
+      .status-COMPLETED { background: var(--green-50); color: var(--green-700); border: 1px solid var(--green-100); }
+      .status-REJECTED { background: var(--red-50); color: var(--red-700); border: 1px solid var(--red-100); }
+    </style>
+  </head>
+  <body>
+    <nav class="navbar">
+      <a class="brand" href="index.html">
+        <img src="assets/images/nirnay-ai-logo.png" alt="Nirnay AI Logo" />
+        <span>Nirnay AI<small>Civic Intelligence Platform</small></span>
+      </a>
+      <div class="navlinks">
+        <a href="index.html" data-i18n="navHome">Home</a>
+        <a href="complaint.html" data-i18n="navSubmit">Submit Grievance</a>
+        <a href="track.html" data-i18n="navTrack">Track</a>
+        <a class="active" href="public-works.html" data-i18n="navPublicWorks">Public Works</a>
+        <a href="login.html" data-i18n="navLogin">Login</a>
+        <a href="staff-login.html" class="btn small btn-secondary" data-i18n="navOfficerPortal">Officer Portal</a>
+      </div>
+    </nav>
+
+    <main class="container page" style="max-width: 980px;">
+      <div class="page-head">
+        <span class="badge" style="background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd; font-size:12px; margin-bottom:10px; display:inline-block; font-weight:600; padding: 4px 10px; border-radius: 12px;">
+          📊 Prototype / Demonstration Budget Data & Participatory Prioritization
+        </span>
+        <h1>Participatory Public Works</h1>
+        <p>Propose and prioritize community small public works (road repairs, street lighting, drainage upgrades) based on civic needs.</p>
+      </div>
+
+      <!-- Propose Work Form -->
+      <div class="card" style="margin-bottom: 32px; padding: 28px;">
+        <h3 style="margin-top: 0; font-size: 18px;" data-i18n="proposeWorkTitle">Propose a New Small Public Work</h3>
+        <form id="proposeWorkForm">
+          <div class="field">
+            <label for="propTitle" data-i18n="projectTitleLabel">Project Title</label>
+            <input id="propTitle" type="text" required placeholder="e.g. Repair Damaged Road & Drainage near Ward 12" />
+          </div>
+
+          <div class="field">
+            <label for="propDescription" data-i18n="projectDescLabel">Project Description & Civic Need</label>
+            <textarea id="propDescription" required rows="3" placeholder="Describe the public work project and why it is needed for the community..."></textarea>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+            <div class="field">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                <label for="propLocation" style="margin: 0;" data-i18n="locationAreaLabel">Location / Area</label>
+                <button type="button" id="propGeoBtn" class="btn small btn-secondary" style="padding: 2px 8px; font-size: 11px;">
+                  <span data-i18n="useCurrentLocationBtn">📍 Use My Current Location</span>
+                </button>
+              </div>
+              <input id="propLocation" type="text" required placeholder="e.g. Sector 4 Market Road, Ward 12" />
+            </div>
+
+            <div class="field">
+              <label for="propCost" data-i18n="estimatedCostLabel">Estimated Cost (INR ₹ - Optional)</label>
+              <input type="number" id="propCost" placeholder="e.g. 150000" />
+            </div>
+          </div>
+
+          <button class="btn btn-primary" type="submit" style="padding: 12px 24px;" data-i18n="submitProposalBtn">Submit Project Proposal</button>
+          <div id="proposeMsg" style="margin-top: 12px; font-weight: 600; font-size: 13px;"></div>
+        </form>
+      </div>
+
+      <!-- List of Proposals -->
+      <h2 style="font-size: 20px; margin-bottom: 20px;">Community Proposals & Prioritization</h2>
+      <div id="proposalsList">
+        <div style="color: var(--slate-500); padding: 24px; text-align: center;">Loading community proposals...</div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p style="margin: 0; color: var(--slate-500); font-size: 13px;">
+          © 2026 Nirnay AI Civic Portal. Official Municipal AI Decision Support & Complaint Resolution System.
+        </p>
+      </div>
+    </footer>
+
+    <script src="js/i18n.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/public-works.js"></script>
+  </body>
+</html>

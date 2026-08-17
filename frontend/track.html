@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nirnay AI — Track Grievance</title>
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="stylesheet" href="css/style.css" />
+    <!-- Leaflet OpenStreetMap CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  </head>
+  <body>
+    <nav class="navbar">
+      <a class="brand" href="index.html">
+        <img src="assets/images/nirnay-ai-logo.png" alt="Nirnay AI Logo" />
+        <span>Nirnay AI<small>Civic Intelligence Platform</small></span>
+      </a>
+      <div class="navlinks">
+        <a href="index.html" data-i18n="navHome">Home</a>
+        <a class="active" href="track.html" data-i18n="navTrack">Track</a>
+        <a href="public-works.html" data-i18n="navPublicWorks">Public Works</a>
+        <a href="login.html" data-i18n="navLogin">Login</a>
+        <a href="register.html" data-i18n="navRegister">Register</a>
+        <a href="staff-login.html" class="btn small btn-secondary" data-i18n="navOfficerPortal">Officer Portal</a>
+      </div>
+    </nav>
+
+    <main class="container page" style="max-width: 960px;">
+      <div class="page-head">
+        <h1>Track Grievance Progress</h1>
+        <p>Enter your public grievance reference code to inspect real-time resolution timeline and evidence.</p>
+      </div>
+
+      <!-- Search Card -->
+      <div class="card" style="margin-bottom: 24px; padding: 28px;">
+        <form id="trackForm" style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;">
+          <div style="flex: 1; min-width: 260px; margin: 0;" class="field">
+            <label for="complaintId">Grievance Reference Code</label>
+            <input id="complaintId" type="text" placeholder="e.g. GRV-7K4P92X1" required />
+          </div>
+          <div>
+            <button class="btn btn-primary" type="submit" style="height: 48px; padding: 0 24px; font-size: 14px;">
+              <svg class="icon-svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              Track Status
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div id="trackResult">
+        <div class="empty-state">
+          <div class="empty-state-icon">
+            <svg class="icon-svg" style="width:28px;height:28px;" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </div>
+          <h3>Search Grievance Status</h3>
+          <p>Enter your public grievance ID above to view detailed resolution timeline and department status.</p>
+        </div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p style="margin: 0; color: var(--slate-500); font-size: 13px;">
+          © 2026 Nirnay AI Civic Portal. Official Municipal AI Decision Support & Complaint Resolution System.
+        </p>
+      </div>
+    </footer>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/track.js"></script>
+  </body>
+</html>

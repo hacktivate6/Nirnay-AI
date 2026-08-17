@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="60" viewBox="0 0 220 60">
+<rect x="2" y="5" width="50" height="50" rx="12" fill="#2563eb"/>
+<path d="M17 20h20v20H17z" fill="white"/><path d="M21 24h12M21 29h12M21 34h8" stroke="#2563eb" stroke-width="2" stroke-linecap="round"/>
+<text x="65" y="39" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="800" fill="#0f172a">Nirnay</text>
+<text x="145" y="39" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="800" fill="#2563eb">AI</text></svg>
