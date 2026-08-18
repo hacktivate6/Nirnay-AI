@@ -33,7 +33,7 @@ model = None
 device = "cpu"
 
 def load_all_models():
-    """Loads spaCy, KeyBERT, and FLAN-T5 into memory."""
+    """Loads spaCy, KeyBERT, and FLAN-T5 into memory with explicit status logging."""
     global nlp, kw_model, tokenizer, model, device
     
     try:
@@ -42,42 +42,46 @@ def load_all_models():
     except Exception:
         device = "cpu"
         
-    logger.info(f"Loading ML models on device: {device}...")
+    logger.info(f"--- NIRNAY AI Microservice: Loading ML models on device: {device} ---")
     
-    # 1. spaCy Address / Entity Extraction Model
+    # 1. Address / Location Model (spaCy NER)
     try:
         import spacy
         try:
             nlp = spacy.load("en_core_web_sm")
         except Exception:
-            logger.info("Downloading spacy model en_core_web_sm...")
+            logger.info("Downloading spaCy model 'en_core_web_sm'...")
             from spacy.cli import download
             download("en_core_web_sm")
             nlp = spacy.load("en_core_web_sm")
-        logger.info("Loaded spaCy model en_core_web_sm successfully.")
+        print("Address model (spaCy): LOADED")
+        logger.info("Address model (spaCy): LOADED")
     except Exception as e:
-        logger.error(f"Failed to load spaCy model: {e}")
+        print(f"Address model (spaCy): FAILED\nReason: {e}")
+        logger.error(f"Address model (spaCy): FAILED | Reason: {e}")
         nlp = None
 
     # 2. KeyBERT Keyword Extractor
     try:
         from keybert import KeyBERT
         kw_model = KeyBERT()
-        logger.info("Loaded KeyBERT model successfully.")
+        logger.info("KeyBERT Keyword Extractor: LOADED")
     except Exception as e:
-        logger.error(f"Failed to load KeyBERT model: {e}")
+        logger.warning(f"KeyBERT Keyword Extractor: FAILED | Reason: {e}")
         kw_model = None
 
-    # 3. FLAN-T5 Summarization and Title Generator
+    # 3. Complaint Sentence / Title Model (FLAN-T5)
     try:
         import torch
         from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
         model_name = "google/flan-t5-base"
         tokenizer = AutoTokenizer.from_pretrained(model_name)
         model = AutoModelForSeq2SeqLM.from_pretrained(model_name).to(device)
-        logger.info("Loaded FLAN-T5 model successfully.")
+        print("Complaint sentence model (FLAN-T5): LOADED")
+        logger.info("Complaint sentence model (FLAN-T5): LOADED")
     except Exception as e:
-        logger.error(f"Failed to load FLAN-T5 model: {e}")
+        print(f"Complaint sentence model (FLAN-T5): FAILED\nReason: {e}")
+        logger.error(f"Complaint sentence model (FLAN-T5): FAILED | Reason: {e}")
         tokenizer = None
         model = None
 
@@ -100,6 +104,17 @@ class AddressResponse(BaseModel):
     entities: List[str]
     confidence: float
     status: str
+
+class ReverseGeocodeRequest(BaseModel):
+    latitude: float = Field(..., description="Latitude coordinate")
+    longitude: float = Field(..., description="Longitude coordinate")
+
+class ReverseGeocodeResponse(BaseModel):
+    address: str
+    latitude: float
+    longitude: float
+    status: str
+
 
 class ComplaintSentenceRequest(BaseModel):
     text: str = Field(..., description="Original citizen long complaint description")
@@ -179,26 +194,37 @@ def extract_address(request: AddressRequest):
     extracted_entities = []
     address_parts = []
     
+    # Filter out single-word Devanagari words, generic verbs, and non-location tokens
+    invalid_words = {"रहता", "है", "था", "रहे", "होता", "होती", "area", "problem", "issue", "dark", "night", "remains", "days", "time", "order", "people"}
+
     if nlp:
         try:
             doc = nlp(text)
             for ent in doc.ents:
+                ent_clean = ent.text.strip()
                 if ent.label_ in ["GPE", "LOC", "FAC", "ORG"]:
-                    extracted_entities.append(ent.text)
-                    if ent.text.lower() not in [p.lower() for p in address_parts]:
-                        address_parts.append(ent.text)
+                    if ent_clean.lower() not in invalid_words and not re.search(r"[\u0900-\u0D7F]", ent_clean):
+                        extracted_entities.append(ent_clean)
+                        if ent_clean.lower() not in [p.lower() for p in address_parts]:
+                            address_parts.append(ent_clean)
         except Exception as e:
             logger.error(f"Error during spaCy NER extraction: {e}")
             
-    # Fallback pattern matching for common Indian address keywords if spaCy found nothing
+    # Fallback pattern matching for common address keywords if spaCy found nothing
     if not address_parts:
         matches = re.findall(r"\b(near|at|opposite|behind|block|sector|colony|nagar|road|street|ward|village|district|panchayat|chowk)\s+([A-Za-z0-9\s,-]+)", text, flags=re.IGNORECASE)
         for m in matches:
             phrase = f"{m[0]} {m[1]}".strip()
             words = phrase.split()[:6]
-            address_parts.append(" ".join(words))
+            phrase_clean = " ".join(words)
+            if phrase_clean.lower() not in invalid_words:
+                address_parts.append(phrase_clean)
 
+    # Reject candidate if it is a single generic word without address keywords
     candidate_address = ", ".join(address_parts) if address_parts else ""
+    if candidate_address.lower() in invalid_words or (len(candidate_address.split()) == 1 and not any(k in candidate_address.lower() for k in ["road", "street", "sector", "nagar", "colony", "ward", "block", "marg", "chowk"])):
+        candidate_address = ""
+
     confidence = 0.85 if candidate_address else 0.0
 
     return AddressResponse(
@@ -207,6 +233,48 @@ def extract_address(request: AddressRequest):
         confidence=confidence,
         status="success"
     )
+
+
+@app.post("/api/v1/reverse-geocode", response_model=ReverseGeocodeResponse)
+def reverse_geocode_endpoint(request: ReverseGeocodeRequest):
+    lat = request.latitude
+    lng = request.longitude
+    address = ""
+    status_str = "failed"
+
+    try:
+        import requests
+        url = f"https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={lat}&lon={lng}"
+        headers = {"User-Agent": "GrievanceAI-App/1.0", "Accept-Language": "en"}
+        resp = requests.get(url, headers=headers, timeout=8)
+        if resp.status_code == 200:
+            data = resp.json()
+            if data and data.get("display_name"):
+                address = data["display_name"]
+                status_str = "success"
+            elif data and data.get("address"):
+                addr = data["address"]
+                parts = [
+                    addr.get("road") or addr.get("pedestrian") or addr.get("suburb"),
+                    addr.get("neighbourhood") or addr.get("locality"),
+                    addr.get("city") or addr.get("town") or addr.get("village") or addr.get("county"),
+                    addr.get("state"),
+                    addr.get("postcode")
+                ]
+                clean_parts = [p for p in parts if p]
+                if clean_parts:
+                    address = ", ".join(clean_parts)
+                    status_str = "success"
+    except Exception as e:
+        logger.warning(f"Reverse geocoding error in FastAPI: {e}")
+
+    return ReverseGeocodeResponse(
+        address=address,
+        latitude=lat,
+        longitude=lng,
+        status=status_str
+    )
+
 
 
 @app.post("/api/v1/generate-title", response_model=ComplaintSentenceResponse)

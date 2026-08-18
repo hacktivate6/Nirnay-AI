@@ -51,10 +51,30 @@ def normalize_lang_code(code: str) -> str:
     return LANG_CODE_MAP.get(clean, clean.split("-")[0])
 
 
+INDIC_SCRIPT_MAP = [
+    (r"[\u0900-\u097F]", "hi"),  # Devanagari (Hindi, Marathi, Nepali)
+    (r"[\u0980-\u09FF]", "bn"),  # Bengali / Assamese
+    (r"[\u0B00-\u0B7F]", "or"),  # Odia
+    (r"[\u0B80-\u0BFF]", "ta"),  # Tamil
+    (r"[\u0C00-\u0C7F]", "te"),  # Telugu
+    (r"[\u0C80-\u0CFF]", "kn"),  # Kannada
+    (r"[\u0D00-\u0D7F]", "ml"),  # Malayalam
+    (r"[\u0A00-\u0A7F]", "pa"),  # Punjabi (Gurmukhi)
+    (r"[\u0A80-\u0AFF]", "gu"),  # Gujarati
+]
+
+
 def detect_language(text: str) -> str:
     """Detects the ISO language code of given text. Defaults to 'en' if uncertain or short."""
     if not text or len(text.strip()) < 3:
         return "en"
+
+    # Direct script check for Indic languages to prevent false English detection
+    import re
+    for pattern, lang_code in INDIC_SCRIPT_MAP:
+        if re.search(pattern, text):
+            return lang_code
+
     try:
         lang = detect(text)
         return normalize_lang_code(lang)
@@ -90,13 +110,13 @@ class TranslationService:
             }
 
         target_clean = normalize_lang_code(target_language)
-        source_clean = normalize_lang_code(source_language) if source_language and source_language != "auto" else "auto"
+        auto_det = detect_language(text)
 
-        if source_clean == "auto":
-            detected = detect_language(text)
-            source_clean = detected
+        if not source_language or source_language == "auto" or (normalize_lang_code(source_language) == "en" and auto_det != "en"):
+            source_clean = auto_det
         else:
-            detected = source_clean
+            source_clean = normalize_lang_code(source_language)
+
 
         # If source and target are the same, return original text directly
         if source_clean == target_clean:

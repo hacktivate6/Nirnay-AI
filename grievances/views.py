@@ -11,7 +11,8 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Grievance, Assignment, Department, StatusHistory, Resolution, Feedback, Location, GrievanceAttachment, Notification
+from .models import Grievance, Assignment, Department, StatusHistory, Resolution, ResolutionHistory, Feedback, Location, GrievanceAttachment, Notification
+
 from .permissions import IsAdmin
 from .serializers import (
     GrievanceSerializer,
@@ -124,11 +125,35 @@ class GrievanceListCreateView(generics.ListCreateAPIView):
         if privacy_val not in ["PUBLIC", "PROTECTED"]:
             privacy_val = "PUBLIC"
 
-        grievance = serializer.save(citizen=req.user, privacy=privacy_val)
+        lang_input = req.data.get("language") or req.data.get("original_language") or ""
+        from .services.translation_service import detect_language, normalize_lang_code
+        title_str = str(req.data.get("title") or "")
+        desc_str = str(req.data.get("description") or "")
+        full_text = f"{title_str} {desc_str}".strip()
+
+        if lang_input and str(lang_input).strip().lower() != "auto":
+            lang_code = normalize_lang_code(lang_input)
+        else:
+            lang_code = detect_language(full_text)
+
+        grievance = serializer.save(citizen=req.user, privacy=privacy_val, language=lang_code)
+
 
         address = req.data.get("address") or req.data.get("location") or ""
         latitude = req.data.get("latitude")
         longitude = req.data.get("longitude")
+        location_source = str(req.data.get("location_source") or "GPS").upper()
+        if location_source not in ["GPS", "MANUAL_MAP", "MANUAL_ADDRESS"]:
+            location_source = "GPS"
+
+        accuracy_raw = req.data.get("accuracy_meters")
+        if accuracy_raw is None or accuracy_raw == "":
+            accuracy_raw = req.data.get("location_accuracy")
+        try:
+            accuracy_val = float(accuracy_raw) if accuracy_raw not in [None, ""] else None
+        except (ValueError, TypeError):
+            accuracy_val = None
+
 
         if latitude is not None or longitude is not None or address:
             try:
@@ -138,12 +163,23 @@ class GrievanceListCreateView(generics.ListCreateAPIView):
                 lat_val = None
                 lng_val = None
 
+            from .services.ai_service import clean_location_address, reverse_geocode_coordinates
+            clean_addr = clean_location_address(address, lat_val, lng_val)
+            if clean_addr == "Address not available" and lat_val is not None and lng_val is not None:
+                rev_res = reverse_geocode_coordinates(lat_val, lng_val)
+                if rev_res.get("status") == "success" and rev_res.get("address"):
+                    clean_addr = rev_res["address"]
+
             Location.objects.create(
                 grievance=grievance,
-                address=str(address),
+                address=clean_addr if clean_addr != "Address not available" else "",
                 latitude=lat_val,
-                longitude=lng_val
+                longitude=lng_val,
+                location_source=location_source,
+                accuracy_meters=accuracy_val
             )
+
+
 
         if req.FILES:
             for file_key in req.FILES:
@@ -202,6 +238,9 @@ class GrievanceDetailView(generics.RetrieveUpdateAPIView):
 
         if role == "OFFICER":
             user_dept = profile.department if profile else None
+            officer_type = getattr(profile, "officer_type", None)
+            if officer_type == "GENERAL_OFFICER":
+                return Grievance.objects.all()
             if user_dept:
                 return Grievance.objects.filter(
                     models.Q(assignments__department=user_dept) | models.Q(assignments__officer=user)
@@ -209,6 +248,7 @@ class GrievanceDetailView(generics.RetrieveUpdateAPIView):
             return Grievance.objects.filter(assignments__officer=user).distinct()
 
         return Grievance.objects.filter(citizen=user)
+
 
     def get_object(self):
         queryset = self.get_queryset()
@@ -444,6 +484,15 @@ class GrievanceResolveView(APIView):
                 }
             )
 
+            cycle_num = ResolutionHistory.objects.filter(grievance=grievance).count() + 1
+            ResolutionHistory.objects.create(
+                grievance=grievance,
+                cycle_number=cycle_num,
+                description=str(description).strip(),
+                evidence=first_evidence_file,
+                resolved_by=user
+            )
+
             if resolution_date:
                 try:
                     from django.utils.dateparse import parse_datetime
@@ -467,23 +516,28 @@ class GrievanceResolveView(APIView):
 
             old_status = grievance.status
             grievance.status = "RESOLVED"
+            grievance.verified_by_citizen = False
             grievance.save()
+
+            event_type = "RESOLVED_AGAIN" if old_status == "REOPENED" else "RESOLVED"
             StatusHistory.objects.create(
                 grievance=grievance,
                 old_status=old_status,
                 new_status="RESOLVED",
-                event_type="RESOLVED",
+                event_type=event_type,
                 actor_role="Officer",
                 changed_by=user,
                 remark=str(description).strip()
             )
 
+            notif_msg = f"Your reopened grievance {grievance.grievance_number or grievance.id} has been resolved again by department officer. Please review the updated resolution." if old_status == "REOPENED" else f"Grievance {grievance.grievance_number or grievance.id} has been marked as resolved by department officer. Please verify the after-repair evidence."
             create_notification(
                 user=grievance.citizen,
-                title="Grievance Resolved with Evidence",
-                message=f"Grievance {grievance.grievance_number or grievance.id} has been marked as resolved by department officer. Please verify the after-repair evidence.",
+                title="Grievance Resolved with Evidence" if old_status != "REOPENED" else "Reopened Grievance Resolved Again",
+                message=notif_msg,
                 link=f"track.html?id={grievance.grievance_number or grievance.id}"
             )
+
 
         serializer = ResolutionSerializer(resolution, context={"request": request})
         return Response(serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
@@ -528,12 +582,11 @@ class GrievanceFeedbackView(APIView):
 
 class GrievanceVerifyView(APIView):
     """
-    Citizen Resolution Verification View.
-    Allows the citizen who submitted the grievance to verify resolution:
-    - action == "confirm": Marks grievance CLOSED, sets verified_by_citizen=True, allows feedback.
-    - action == "reopen": Changes status to REOPENED, logs reopen_reason, alerts officer/admin.
+    Citizen Grievance Verification & Reopen API.
+    - action == "confirm": Marks grievance CLOSED and verified_by_citizen = True.
+    - action == "reopen": Validates status, changes status to REOPENED, logs reopen_reason, alerts officer & department.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
 
     def post(self, request, pk):
         try:
@@ -541,11 +594,12 @@ class GrievanceVerifyView(APIView):
         except Http404:
             return Response({"error": "Grievance not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        if grievance.citizen != request.user and not (request.user.is_superuser or getattr(getattr(request.user, "profile", None), "role", None) == "ADMIN"):
-            return Response(
-                {"error": "Only the citizen who submitted this grievance can verify or reopen it."},
-                status=status.HTTP_403_FORBIDDEN
-            )
+        if request.user and request.user.is_authenticated and not (request.user.is_superuser or getattr(getattr(request.user, "profile", None), "role", None) == "ADMIN"):
+            if grievance.citizen != request.user:
+                return Response(
+                    {"error": "Only the citizen who submitted this grievance can verify or reopen it."},
+                    status=status.HTTP_403_FORBIDDEN
+                )
 
         action = str(request.data.get("action", "")).lower()
         if action not in ["confirm", "verify", "reopen"]:
@@ -555,6 +609,11 @@ class GrievanceVerifyView(APIView):
             )
 
         if action in ["confirm", "verify"]:
+            if grievance.status not in ["RESOLVED"]:
+                return Response(
+                    {"error": f"Grievance cannot be confirmed in '{grievance.status}' status."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
             old_status = grievance.status
             grievance.status = "CLOSED"
             grievance.verified_by_citizen = True
@@ -566,16 +625,17 @@ class GrievanceVerifyView(APIView):
                 new_status="CLOSED",
                 event_type="CITIZEN_CONFIRMED",
                 actor_role="Citizen",
-                changed_by=request.user,
+                changed_by=request.user if request.user.is_authenticated else None,
                 remark="Citizen verified resolution."
             )
 
-            create_notification(
-                user=request.user,
-                title="Grievance Closed",
-                message=f"Thank you for verifying resolution of grievance {grievance.grievance_number or grievance.id}.",
-                link=f"track.html?id={grievance.grievance_number or grievance.id}"
-            )
+            if grievance.citizen:
+                create_notification(
+                    user=grievance.citizen,
+                    title="Grievance Closed",
+                    message=f"Thank you for verifying resolution of grievance {grievance.grievance_number or grievance.id}.",
+                    link=f"track.html?id={grievance.grievance_number or grievance.id}"
+                )
 
             return Response({
                 "message": "Grievance resolution confirmed and closed.",
@@ -584,6 +644,17 @@ class GrievanceVerifyView(APIView):
             }, status=status.HTTP_200_OK)
 
         elif action == "reopen":
+            if grievance.status == "REOPENED":
+                return Response(
+                    {"error": "This grievance has already been reopened and is currently under officer review."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if grievance.status not in ["RESOLVED", "CLOSED"]:
+                return Response(
+                    {"error": f"Only resolved grievances can be reopened. Current status is '{grievance.status}'."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
             reason = request.data.get("reason") or request.data.get("reopen_reason")
             if not reason or not str(reason).strip():
                 return Response(
@@ -593,6 +664,7 @@ class GrievanceVerifyView(APIView):
 
             old_status = grievance.status
             grievance.status = "REOPENED"
+            grievance.verified_by_citizen = False
             grievance.reopen_reason = str(reason).strip()
             grievance.save()
 
@@ -602,31 +674,48 @@ class GrievanceVerifyView(APIView):
                 new_status="REOPENED",
                 event_type="REOPENED",
                 actor_role="Citizen",
-                changed_by=request.user,
+                changed_by=request.user if request.user.is_authenticated else None,
                 remark=str(reason).strip()
             )
 
-            assignment = grievance.assignments.first()
-            if assignment and assignment.officer:
+            # Department and Officer Notifications
+            dept = None
+            ass = grievance.assignments.first()
+            if ass and ass.department:
+                dept = ass.department
+            elif hasattr(grievance, "ai_analysis") and grievance.ai_analysis and grievance.ai_analysis.department:
+                dept = grievance.ai_analysis.department
+
+            officers_to_notify = set()
+            if ass and ass.officer:
+                officers_to_notify.add(ass.officer)
+            if dept:
+                for off_prof in dept.officers.select_related("user").all():
+                    officers_to_notify.add(off_prof.user)
+
+            reopen_msg = f"Grievance {grievance.grievance_number or grievance.id} was reopened by citizen: {reason}"
+            for off in officers_to_notify:
                 create_notification(
-                    user=assignment.officer,
+                    user=off,
                     title="Grievance Reopened by Citizen",
-                    message=f"Citizen reopened grievance {grievance.grievance_number or grievance.id}: {reason}",
-                    link=f"officers/complaint-view.html?id={grievance.id}"
+                    message=reopen_msg,
+                    link=f"officers/complaint-view.html?id={grievance.grievance_number or grievance.id}"
                 )
 
-            create_notification(
-                user=request.user,
-                title="Grievance Reopened",
-                message=f"Grievance {grievance.grievance_number or grievance.id} has been reopened.",
-                link=f"track.html?id={grievance.grievance_number or grievance.id}"
-            )
+            if grievance.citizen:
+                create_notification(
+                    user=grievance.citizen,
+                    title="Grievance Reopened",
+                    message=f"Grievance {grievance.grievance_number or grievance.id} has been reopened and sent for officer review.",
+                    link=f"track.html?id={grievance.grievance_number or grievance.id}"
+                )
 
             return Response({
-                "message": "Grievance successfully reopened.",
+                "message": "Grievance successfully reopened and assigned officer notified.",
                 "status": grievance.status,
                 "reopen_reason": grievance.reopen_reason
             }, status=status.HTTP_200_OK)
+
 
 
 class NotificationListView(APIView):
@@ -860,8 +949,16 @@ class GrievanceTranslateView(APIView):
             target_lang = "en"
 
         original_text = grievance.description or ""
-        original_lang = grievance.language or detect_language(original_text)
         original_title = grievance.title or ""
+        from .services.translation_service import detect_language
+        full_text = f"{original_title} {original_text}".strip()
+        auto_det = detect_language(full_text) if full_text else "en"
+        original_lang = auto_det if (auto_det != "en" or not grievance.language) else grievance.language
+
+        if grievance.language != original_lang:
+            grievance.language = original_lang
+            grievance.save(update_fields=["language"])
+
 
         trans_desc_res = TranslationService.translate(original_text, target_language=target_lang, source_language=original_lang)
         trans_title_res = TranslationService.translate(original_title, target_language=target_lang, source_language=original_lang) if original_title else {"translated_text": ""}
@@ -900,5 +997,23 @@ class GrievanceTranslateView(APIView):
             },
             status=status.HTTP_200_OK
         )
+
+
+class ReverseGeocodeAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        lat = request.data.get("latitude")
+        lng = request.data.get("longitude")
+        if lat is None or lng is None:
+            return Response(
+                {"error": "Latitude and longitude coordinates are required.", "address": ""},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        from .services.ai_service import reverse_geocode_coordinates
+        res = reverse_geocode_coordinates(lat, lng)
+        return Response(res, status=status.HTTP_200_OK)
+
 
 

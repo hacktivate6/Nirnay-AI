@@ -16,11 +16,14 @@ from .views import (
     NotificationReadView,
     TranslationAPIView,
     GrievanceTranslateView,
+    ReverseGeocodeAPIView,
 )
 
 urlpatterns = [
     path("", GrievanceListCreateView.as_view(), name="grievance-list-create"),
+    path("location/reverse-geocode/", ReverseGeocodeAPIView.as_view(), name="location-reverse-geocode"),
     path("translate/", TranslationAPIView.as_view(), name="translate-text"),
+
     path("departments/", DepartmentListCreateView.as_view(), name="department-list-create"),
     path("departments/<int:pk>/", DepartmentDetailView.as_view(), name="department-detail"),
     path("notifications/", NotificationListView.as_view(), name="notification-list"),

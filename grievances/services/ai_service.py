@@ -101,7 +101,7 @@ def call_fastapi_address_extraction(text, provided_address=""):
     """
     try:
         url = f"{FASTAPI_AI_URL.rstrip('/')}/api/v1/extract-address"
-        resp = requests.post(url, json={"text": text, "provided_address": provided_address}, timeout=5)
+        resp = requests.post(url, json={"text": text, "provided_address": provided_address}, timeout=3)
         if resp.status_code == 200:
             data = resp.json()
             return {
@@ -137,6 +137,80 @@ def call_fastapi_address_extraction(text, provided_address=""):
     }
 
 
+def reverse_geocode_coordinates(latitude, longitude):
+    """
+    Resolves GPS latitude and longitude coordinates to a human-readable street address
+    via FastAPI microservice or direct Nominatim fallback.
+    """
+    try:
+        lat = float(latitude)
+        lng = float(longitude)
+    except (ValueError, TypeError):
+        return {
+            "status": "invalid_input",
+            "address": "",
+            "message": "Invalid latitude or longitude coordinates."
+        }
+
+    # 1. Primary: FastAPI microservice reverse geocoding
+    try:
+        url = f"{FASTAPI_AI_URL.rstrip('/')}/api/v1/reverse-geocode"
+        resp = requests.post(url, json={"latitude": lat, "longitude": lng}, timeout=6)
+        if resp.status_code == 200:
+            data = resp.json()
+            if data.get("address"):
+                return {
+                    "status": "success",
+                    "address": data.get("address"),
+                    "latitude": lat,
+                    "longitude": lng
+                }
+    except Exception as e:
+        logger.warning(f"FastAPI reverse geocoding endpoint failed (using direct fallback): {e}")
+
+    # 2. Fallback: Direct OpenStreetMap Nominatim call with proper headers
+    try:
+        url = f"https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={lat}&lon={lng}"
+        headers = {"User-Agent": "GrievanceAI-App/1.0", "Accept-Language": "en"}
+        resp = requests.get(url, headers=headers, timeout=6)
+        if resp.status_code == 200:
+            data = resp.json()
+            if data and data.get("display_name"):
+                return {
+                    "status": "success",
+                    "address": data["display_name"],
+                    "latitude": lat,
+                    "longitude": lng
+                }
+            elif data and data.get("address"):
+                addr = data["address"]
+                parts = [
+                    addr.get("road") or addr.get("pedestrian") or addr.get("suburb"),
+                    addr.get("neighbourhood") or addr.get("locality"),
+                    addr.get("city") or addr.get("town") or addr.get("village") or addr.get("county"),
+                    addr.get("state"),
+                    addr.get("postcode")
+                ]
+                clean_parts = [p for p in parts if p]
+                if clean_parts:
+                    return {
+                        "status": "success",
+                        "address": ", ".join(clean_parts),
+                        "latitude": lat,
+                        "longitude": lng
+                    }
+    except Exception as e:
+        logger.warning(f"Direct Nominatim reverse geocoding fallback failed: {e}")
+
+    return {
+        "status": "failed",
+        "address": "Address not available — please enter manually.",
+        "latitude": lat,
+        "longitude": lng
+    }
+
+
+
 def call_fastapi_title_and_sentence_generation(text, title=""):
     """
     Calls MODEL 2 — Complaint Sentence / Title Model on FastAPI inference layer.
@@ -144,7 +218,7 @@ def call_fastapi_title_and_sentence_generation(text, title=""):
     """
     try:
         url = f"{FASTAPI_AI_URL.rstrip('/')}/api/v1/generate-title"
-        resp = requests.post(url, json={"text": text, "title": title}, timeout=8)
+        resp = requests.post(url, json={"text": text, "title": title}, timeout=4)
         if resp.status_code == 200:
             data = resp.json()
             return {
@@ -158,6 +232,58 @@ def call_fastapi_title_and_sentence_generation(text, title=""):
         logger.warning(f"FastAPI Complaint Sentence Model call failed (using fallback): {e}")
 
     return None
+
+
+def clean_location_address(raw_str, latitude=None, longitude=None):
+    """
+    Parses and normalizes raw address / AI / location strings to return ONLY
+    a clean, human-readable address (Street, Locality, City, State).
+    Strips raw AI tags, GPS coordinate strings, prefixes, and complaint keywords.
+    """
+    if not raw_str:
+        return "Address not available"
+
+    text = str(raw_str).strip()
+    if not text:
+        return "Address not available"
+
+    # Remove known metadata prefixes
+    prefixes = [
+        r"Exact GPS Pin Location:\s*",
+        r"GPS Location:\s*",
+        r"Location provided via GPS\s*",
+        r"Location:\s*",
+        r"Address:\s*",
+        r"AI Extracted Landmark:\s*",
+        r"AI Landmark:\s*",
+        r"Exact GPS Pin Location\s*",
+    ]
+    for p in prefixes:
+        text = re.sub(p, "", text, flags=re.IGNORECASE)
+
+    # Remove coordinate strings like "20.2961° N, 85.8245° E" or "(20.2961° N, 85.8245° E)" or "Lat 20.2961, Lng 85.8245"
+    text = re.sub(r"\(?\s*[\d\.]+\s*°?\s*[NnSs]?\s*,\s*[\d\.]+\s*°?\s*[EeWw]?\s*\)?", "", text)
+    text = re.sub(r"\(?\s*Lat\s*[\d\.]+\s*,\s*Lng\s*[\d\.]+\s*\)?", "", text, flags=re.IGNORECASE)
+
+    # Remove AI metadata or issue tags in parentheses
+    text = re.sub(r"\(AI Extracted Landmark:[^\)]*\)", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\(Pothole Issue[^\)]*\)", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\(Issue:[^\)]*\)", "", text, flags=re.IGNORECASE)
+
+    # Remove leftover parentheses and brackets
+    text = text.replace("(", "").replace(")", "").replace("[", "").replace("]", "")
+
+    # Clean punctuation and whitespace
+    text = re.sub(r"^[,\s\-:\.]+", "", text)
+    text = re.sub(r"[,\s\-:\.]+$", "", text)
+    text = re.sub(r"\s*,\s*", ", ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+
+    invalid_words = {"रहता", "है", "था", "रहे", "होता", "होती", "address not provided", "not specified", "address not available", "n/a"}
+    if not text or text.lower() in invalid_words:
+        return "Address not available"
+
+    return text
 
 
 def run_ai_analysis_for_grievance(grievance):
@@ -196,18 +322,39 @@ def run_ai_analysis_for_grievance(grievance):
 
     # 3. MODEL 1 — Address / Location Model Integration via FastAPI
     addr_res = call_fastapi_address_extraction(processed_text)
-    extracted_addr = addr_res.get("extracted_address", "")
+    extracted_addr = addr_res.get("extracted_address", "").strip()
     
-    if extracted_addr:
-        loc_obj, created = Location.objects.get_or_create(grievance=grievance)
-        if not loc_obj.address:
-            # Set extracted address if none provided manually
-            loc_obj.address = extracted_addr
+    # Filter out single-word Devanagari verbs, generic verbs, and non-location tokens
+    invalid_single_words = {"रहता", "है", "था", "रहे", "होता", "होती", "area", "problem", "issue", "dark", "night", "remains", "days", "time", "order", "people"}
+    if extracted_addr.lower() in invalid_single_words or (len(extracted_addr.split()) == 1 and not any(k in extracted_addr.lower() for k in ["road", "street", "sector", "nagar", "colony", "ward", "block", "marg", "chowk"])):
+        extracted_addr = ""
+
+    loc_obj = getattr(grievance, "location", None)
+    if not loc_obj:
+        loc_obj, _ = Location.objects.get_or_create(grievance=grievance)
+
+    current_clean_addr = clean_location_address(loc_obj.address)
+    extracted_clean_addr = clean_location_address(extracted_addr) if extracted_addr else "Address not available"
+
+    if current_clean_addr != "Address not available":
+        loc_obj.address = current_clean_addr
+        loc_obj.save(update_fields=["address"])
+    elif extracted_clean_addr != "Address not available":
+        loc_obj.address = extracted_clean_addr
+        loc_obj.save(update_fields=["address"])
+    elif loc_obj.latitude is not None and loc_obj.longitude is not None:
+        rev_res = reverse_geocode_coordinates(loc_obj.latitude, loc_obj.longitude)
+        if rev_res.get("status") == "success" and rev_res.get("address"):
+            loc_obj.address = clean_location_address(rev_res["address"])
             loc_obj.save(update_fields=["address"])
-        elif extracted_addr.lower() not in loc_obj.address.lower():
-            # Augment existing address without erasing manual data
-            loc_obj.address = f"{loc_obj.address} (AI Extracted Landmark: {extracted_addr})"
+        else:
+            loc_obj.address = "Address not available"
             loc_obj.save(update_fields=["address"])
+    else:
+        loc_obj.address = "Address not available"
+        loc_obj.save(update_fields=["address"])
+
+
 
     # 4. MODEL 2 — Complaint Sentence / Title Model Integration via FastAPI
     nlp_results = call_fastapi_title_and_sentence_generation(processed_text, title=grievance.title)

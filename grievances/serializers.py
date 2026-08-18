@@ -1,5 +1,6 @@
 from rest_framework import serializers
-from .models import Grievance, Assignment, Resolution, Feedback, AIAnalysis, Location, GrievanceAttachment, GrievanceRelation, Department, Notification, Evidence
+from .models import Grievance, Assignment, Resolution, ResolutionHistory, Feedback, AIAnalysis, Location, GrievanceAttachment, GrievanceRelation, Department, Notification, Evidence
+
 
 
 
@@ -10,10 +11,20 @@ class DepartmentSerializer(serializers.ModelSerializer):
 
 
 
+from .services.ai_service import clean_location_address
+
 class LocationSerializer(serializers.ModelSerializer):
+    def to_representation(self, instance):
+        ret = super().to_representation(instance)
+        if ret.get("address"):
+            ret["address"] = clean_location_address(ret["address"])
+        return ret
+
     class Meta:
         model = Location
-        fields = ["id", "address", "latitude", "longitude"]
+        fields = ["id", "address", "latitude", "longitude", "location_source", "accuracy_meters"]
+
+
 
 
 class GrievanceAttachmentSerializer(serializers.ModelSerializer):
@@ -102,6 +113,21 @@ class ResolutionSerializer(serializers.ModelSerializer):
     def get_evidences(self, obj):
         evs = obj.grievance.evidences.filter(evidence_type="RESOLUTION")
         return EvidenceSerializer(evs, many=True, context=self.context).data
+
+
+class ResolutionHistorySerializer(serializers.ModelSerializer):
+    resolved_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ResolutionHistory
+        fields = ["id", "grievance", "cycle_number", "description", "evidence", "resolved_by", "resolved_by_name", "resolved_at"]
+        read_only_fields = ["id", "grievance", "resolved_at"]
+
+    def get_resolved_by_name(self, obj):
+        if not obj.resolved_by:
+            return "Department Officer"
+        return obj.resolved_by.get_full_name() or obj.resolved_by.username
+
 
 
 class FeedbackSerializer(serializers.ModelSerializer):
@@ -205,6 +231,43 @@ def build_grievance_timeline(grievance, is_public=False):
     return timeline
 
 
+LANG_META_MAP = {
+    "en": {"name": "English", "label": "English"},
+    "hi": {"name": "Hindi", "label": "हिन्दी"},
+    "or": {"name": "Odia", "label": "ଓଡ଼ିଆ"},
+    "bn": {"name": "Bengali", "label": "বাংলা"},
+    "mr": {"name": "Marathi", "label": "मराठी"},
+    "ta": {"name": "Tamil", "label": "தமிழ்"},
+    "te": {"name": "Telugu", "label": "తెలుగు"},
+    "kn": {"name": "Kannada", "label": "ಕನ್ನಡ"},
+    "ml": {"name": "Malayalam", "label": "മലയാളം"},
+    "gu": {"name": "Gujarati", "label": "ગુજરાતી"},
+    "pa": {"name": "Punjabi", "label": "ਪੰਜਾਬੀ"},
+}
+
+def format_language_data(instance):
+    from .services.translation_service import detect_language, normalize_lang_code
+    lang_code = normalize_lang_code(instance.language)
+    if not lang_code or lang_code == "auto" or (lang_code == "en" and instance.description and detect_language(f"{instance.title or ''} {instance.description or ''}") != "en"):
+        text = f"{instance.title or ''} {instance.description or ''}".strip()
+        if text:
+            auto_det = detect_language(text)
+            if auto_det:
+                lang_code = auto_det
+
+    if not lang_code:
+        lang_code = "en"
+
+    info = LANG_META_MAP.get(lang_code, {"name": lang_code.upper(), "label": lang_code.upper()})
+    return {
+        "original_language": lang_code,
+        "original_language_name": info["name"],
+        "original_language_label": info["label"],
+        "original_language_display": f"{info['name']} ({info['label']})"
+    }
+
+
+
 class GrievanceSerializer(serializers.ModelSerializer):
     title = serializers.CharField(required=False, allow_blank=True, default="")
     location = LocationSerializer(read_only=True)
@@ -214,6 +277,8 @@ class GrievanceSerializer(serializers.ModelSerializer):
     related_complaints = GrievanceRelationSerializer(many=True, read_only=True)
     assignments = AssignmentSerializer(many=True, read_only=True)
     resolution = ResolutionSerializer(read_only=True)
+    resolution_history = ResolutionHistorySerializer(many=True, read_only=True)
+
 
     submission_date = serializers.SerializerMethodField()
     submission_time = serializers.SerializerMethodField()
@@ -232,6 +297,13 @@ class GrievanceSerializer(serializers.ModelSerializer):
         model = Grievance
         fields = "__all__"
         read_only_fields = ["id", "citizen", "created_at", "updated_at"]
+
+    def to_representation(self, instance):
+        ret = super().to_representation(instance)
+        lang_data = format_language_data(instance)
+        ret.update(lang_data)
+        return ret
+
 
     def get_submission_date(self, obj):
         return obj.created_at.strftime("%d %B %Y") if obj.created_at else ""
@@ -325,6 +397,7 @@ class PublicGrievanceSerializer(serializers.ModelSerializer):
     submission_time = serializers.SerializerMethodField()
     submission_formatted = serializers.SerializerMethodField()
     resolution = PublicResolutionSerializer(read_only=True)
+    resolution_history = ResolutionHistorySerializer(many=True, read_only=True)
     timeline = serializers.SerializerMethodField()
 
     class Meta:
@@ -338,6 +411,7 @@ class PublicGrievanceSerializer(serializers.ModelSerializer):
             "status",
             "priority",
             "privacy",
+            "reopen_reason",
             "department_name",
             "location",
             "location_status",
@@ -348,9 +422,18 @@ class PublicGrievanceSerializer(serializers.ModelSerializer):
             "submission_formatted",
             "timeline",
             "resolution",
+            "resolution_history",
         ]
 
+
+    def to_representation(self, instance):
+        ret = super().to_representation(instance)
+        lang_data = format_language_data(instance)
+        ret.update(lang_data)
+        return ret
+
     def get_department_name(self, obj):
+
         assignment = obj.assignments.select_related("department").first()
         if assignment and assignment.department:
             return assignment.department.name

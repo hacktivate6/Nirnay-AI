@@ -179,7 +179,19 @@ class Location(models.Model):
         null=True,
         blank=True
     )
+    location_source = models.CharField(
+        max_length=30,
+        default="GPS",
+        blank=True,
+        choices=[
+            ("GPS", "GPS / Browser Geolocation"),
+            ("MANUAL_MAP", "Manual Map Marker Pin"),
+            ("MANUAL_ADDRESS", "Manual Text Address Entry"),
+        ]
+    )
+    accuracy_meters = models.FloatField(null=True, blank=True)
     captured_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+
 
     def __str__(self):
         return self.address or f"Location for Grievance #{self.grievance.id}"
@@ -217,6 +229,10 @@ class AIAnalysis(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def department_name(self):
+        return self.department.name if self.department else None
 
     def __str__(self):
         return f"AI Analysis - Grievance #{self.grievance.id}"
@@ -333,6 +349,35 @@ class Resolution(models.Model):
 
     def __str__(self):
         return f"Resolution - Grievance #{self.grievance.id}"
+
+
+class ResolutionHistory(models.Model):
+    grievance = models.ForeignKey(
+        Grievance,
+        on_delete=models.CASCADE,
+        related_name="resolution_history"
+    )
+    cycle_number = models.PositiveIntegerField(default=1)
+    description = models.TextField()
+    evidence = models.FileField(
+        upload_to="resolutions/",
+        blank=True,
+        null=True
+    )
+    resolved_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True
+    )
+    resolved_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["cycle_number", "resolved_at"]
+
+    def __str__(self):
+        return f"Resolution Cycle #{self.cycle_number} for Grievance #{self.grievance.id}"
+
 
 
 class Evidence(models.Model):

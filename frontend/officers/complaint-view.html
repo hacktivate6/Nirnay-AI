@@ -69,9 +69,11 @@
             <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">CURRENT STATUS</small><b id="compStatus">--</b></div>
             <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">PRIORITY</small><b id="compPriority">--</b></div>
             <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">LOCATION STATUS</small><b id="compLocStatus">--</b></div>
+            <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">LOCATION SOURCE</small><b id="compLocSource" style="color: var(--blue-600);">--</b></div>
             <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">LOCATION ADDRESS</small><b id="compLocation">--</b></div>
             <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">LATITUDE</small><b id="compLat">--</b></div>
             <div><small style="color: var(--slate-500); display: block; font-size: 11px; font-weight: 600;">LONGITUDE</small><b id="compLng">--</b></div>
+
           </div>
 
           <!-- Officer Translation Toolbar & Description Section -->
@@ -128,9 +130,28 @@
             <div id="attachmentList" style="font-size: 13px;"></div>
           </div>
 
+          <!-- Reopen Alert Container for Officers -->
+          <div id="officerReopenAlertContainer" style="display: none; margin-bottom: 24px; padding: 20px; background: #fff7ed; border: 2px solid #ea580c; border-radius: var(--radius-md);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+              <h4 style="margin: 0; color: #9a3412; font-size: 16px;">⚠️ CITIZEN REOPEN REQUEST</h4>
+              <span class="badge" style="background: #ea580c; color: #ffffff; font-weight: 700;">REOPENED</span>
+            </div>
+            <p style="margin: 0 0 12px 0; font-size: 13.5px; color: #9a3412;">
+              The citizen requested this grievance to be reopened after reviewing the previous resolution.
+            </p>
+            <div style="background: #ffffff; padding: 14px; border-radius: 8px; border: 1px solid #fed7aa; margin-bottom: 14px;">
+              <small style="color: #c2410c; font-weight: 700; display: block; font-size: 11px; text-transform: uppercase; margin-bottom: 4px;">CITIZEN REOPEN REASON</small>
+              <div id="officerReopenReason" style="font-size: 14px; color: #7c2d12; line-height: 1.5; font-weight: 600;">--</div>
+            </div>
+            <div style="font-size: 12.5px; color: #9a3412;">
+              <strong>Action Required:</strong> Review previous resolution below, perform required rework, and submit an updated resolution with new photographs.
+            </div>
+          </div>
+
           <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 28px 0;" />
 
           <h3 style="margin-top: 0; margin-bottom: 16px;">Officer Resolution Action</h3>
+
           <form id="resolveForm">
             <div class="field">
               <label for="resolutionNotes">Resolution Summary / Department Action Taken</label>
@@ -471,11 +492,27 @@
         });
       }
 
+      function escapeHtml(str) {
+        if (str === null || str === undefined) return "";
+        return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+      }
+
       async function loadComplaintDetails(id) {
+        const subTitleEl = document.getElementById("subTitle");
+        if (subTitleEl) {
+          subTitleEl.innerHTML = `<span style="color: var(--slate-500);">⌛ Loading grievance #${escapeHtml(id)} details...</span>`;
+        }
+
         try {
           const res = await apiFetch(`/grievances/${encodeURIComponent(id)}/`);
           if (!res.ok) {
-            document.getElementById("subTitle").textContent = `Grievance #${id} not found.`;
+            const errStr = res.status === 404 ? "Grievance record not found." : "Unable to load grievance details.";
+            if (subTitleEl) {
+              subTitleEl.innerHTML = `
+                <span style="color: var(--red-600); font-weight: 700;">⚠️ ${escapeHtml(errStr)}</span>
+                <button type="button" class="btn small btn-primary" onclick="loadComplaintDetails('${escapeHtml(id)}')" style="margin-left: 12px; padding: 4px 12px; font-size: 12px;">🔄 Retry</button>
+              `;
+            }
             return;
           }
 
@@ -483,21 +520,35 @@
           currentGrievanceData = g;
           const gNum = g.grievance_number || `GRV-${g.id}`;
 
-          document.getElementById("subTitle").textContent = `${gNum} • Officer Triage & Decision Support`;
-          document.getElementById("compHeaderId").textContent = gNum;
+          if (subTitleEl) subTitleEl.textContent = `${gNum} • Officer Triage & Decision Support`;
+          if (document.getElementById("compHeaderId")) document.getElementById("compHeaderId").textContent = gNum;
           if (document.getElementById("compTitle")) document.getElementById("compTitle").textContent = g.title || "";
-          document.getElementById("compStatus").textContent = (g.status || "").replace(/_/g, " ");
-          document.getElementById("compPriority").textContent = (g.priority || "MEDIUM").toUpperCase();
-          document.getElementById("compDescription").textContent = g.description || "";
+          if (document.getElementById("compStatus")) document.getElementById("compStatus").textContent = (g.status || "").replace(/_/g, " ");
+          if (document.getElementById("compPriority")) document.getElementById("compPriority").textContent = (g.priority || "MEDIUM").toUpperCase();
+          if (document.getElementById("compDescription")) document.getElementById("compDescription").textContent = g.description || "";
+
+          // Render Officer Reopen Alert Container if Grievance is REOPENED
+          if (g.status === "REOPENED") {
+            const alertCard = document.getElementById("officerReopenAlertContainer");
+            const reasonEl = document.getElementById("officerReopenReason");
+            if (alertCard && reasonEl) {
+              reasonEl.textContent = g.reopen_reason || "Resolution incomplete or unsatisfactory.";
+              alertCard.style.display = "block";
+            }
+          }
 
           // Set Original Language Badge
-          const origLang = g.language || "en";
+
+          const origLang = g.original_language || g.language || "en";
           const langObj = (typeof NIRNAY_SUPPORTED_LANGUAGES !== "undefined")
             ? NIRNAY_SUPPORTED_LANGUAGES.find(l => l.code === origLang)
             : null;
-          const langLabel = langObj ? `${langObj.name} (${langObj.label})` : origLang.toUpperCase();
+          const langLabel = langObj
+            ? `${langObj.name.toUpperCase()} (${langObj.label})`
+            : (g.original_language_display || origLang.toUpperCase());
           const origBadge = document.getElementById("origLangBadge");
-          if (origBadge) origBadge.textContent = `Original Language: ${langLabel}`;
+          if (origBadge) origBadge.textContent = `ORIGINAL LANGUAGE: ${langLabel}`;
+
 
           // Pre-select officer target language dropdown based on officer's preferred_language
           const user = typeof getAuthUser === "function" ? getAuthUser() : null;
@@ -512,13 +563,52 @@
           const locStatus = g.location_status || ((g.location && (g.location.address || g.location.latitude)) ? "Location provided" : "Location not specified");
           if (document.getElementById("compLocStatus")) document.getElementById("compLocStatus").textContent = locStatus;
 
+          function cleanLocationAddress(rawStr) {
+              if (!rawStr) return "Address not available";
+              let text = String(rawStr).trim();
+              if (!text) return "Address not available";
+              const prefixes = [
+                  /Exact GPS Pin Location:\s*/gi,
+                  /GPS Location:\s*/gi,
+                  /Location provided via GPS\s*/gi,
+                  /Location:\s*/gi,
+                  /Address:\s*/gi,
+                  /AI Extracted Landmark:\s*/gi,
+                  /AI Landmark:\s*/gi,
+              ];
+              prefixes.forEach(p => { text = text.replace(p, ""); });
+              text = text.replace(/\(?\s*[\d\.]+\s*°?\s*[NnSs]?\s*,\s*[\d\.]+\s*°?\s*[EeWw]?\s*\)?/gi, "");
+              text = text.replace(/\(?\s*Lat\s*[\d\.]+\s*,\s*Lng\s*[\d\.]+\s*\)?/gi, "");
+              text = text.replace(/\(AI Extracted Landmark:[^\)]*\)/gi, "");
+              text = text.replace(/\(Pothole Issue[^\)]*\)/gi, "");
+              text = text.replace(/\(Issue:[^\)]*\)/gi, "");
+              text = text.replace(/[\(\)\[\]]/g, "");
+              text = text.replace(/^[,\s\-:\.]+/g, "");
+              text = text.replace(/[,\s\-:\.]+$ me/g, "");
+              text = text.replace(/\s*,\s*/g, ", ");
+              text = text.replace(/\s+/g, " ").trim();
+              const invalidWords = new Set(["रहता", "है", "था", "रहे", "होता", "होती", "address not provided", "not specified", "address not available", "n/a"]);
+              if (!text || invalidWords.has(text.toLowerCase())) return "Address not available";
+              return text;
+          }
+
           // Location & Coordinates
           const loc = g.location || {};
-          document.getElementById("compLocation").textContent = loc.address ? loc.address : "Not specified";
-          document.getElementById("compLat").textContent = loc.latitude !== null && loc.latitude !== undefined ? loc.latitude : "N/A";
-          document.getElementById("compLng").textContent = loc.longitude !== null && loc.longitude !== undefined ? loc.longitude : "N/A";
+          const compLocText = cleanLocationAddress(loc.address);
+          if (document.getElementById("compLocation")) document.getElementById("compLocation").textContent = compLocText;
+          if (document.getElementById("compLat")) document.getElementById("compLat").textContent = loc.latitude !== null && loc.latitude !== undefined ? loc.latitude : "N/A";
+          if (document.getElementById("compLng")) document.getElementById("compLng").textContent = loc.longitude !== null && loc.longitude !== undefined ? loc.longitude : "N/A";
 
-          // Render Duplicate / Related Analysis Card (Requirements 4, 5, 6, 7)
+          const locSourceStr = loc.location_source === "MANUAL_MAP"
+            ? "Manual Map Marker Pin"
+            : (loc.location_source === "MANUAL_ADDRESS"
+                ? "Manual Text Address Entry"
+                : (loc.accuracy_meters ? `GPS / Browser (Accuracy ±${Math.round(loc.accuracy_meters)}m)` : "GPS / Browser Geolocation"));
+          if (document.getElementById("compLocSource")) document.getElementById("compLocSource").textContent = locSourceStr;
+
+
+
+          // Render Duplicate / Related Analysis Card
           const dupStatusBadge = document.getElementById("dupStatusBadge");
           const dupRelatedCount = document.getElementById("dupRelatedCount");
           const dupHighestSim = document.getElementById("dupHighestSim");
@@ -553,7 +643,7 @@
 
           if (loc.latitude !== null && loc.latitude !== undefined && loc.longitude !== null && loc.longitude !== undefined && typeof L !== "undefined") {
             const locContainer = document.getElementById("locationMapContainer");
-            locContainer.style.display = "block";
+            if (locContainer) locContainer.style.display = "block";
             setTimeout(() => {
               const viewMap = L.map("viewMap").setView([loc.latitude, loc.longitude], 14);
               L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors" }).addTo(viewMap);
@@ -566,8 +656,8 @@
           if (g.attachments && g.attachments.length > 0) {
             const attSection = document.getElementById("attachmentSection");
             const attList = document.getElementById("attachmentList");
-            attSection.style.display = "block";
-            attList.innerHTML = g.attachments.map(a => `<div><a href="${a.file}" target="_blank" style="color:var(--blue-600); text-decoration:underline;"> Download Evidence Attachment #${a.id}</a></div>`).join("");
+            if (attSection) attSection.style.display = "block";
+            if (attList) attList.innerHTML = g.attachments.map(a => `<div><a href="${a.file}" target="_blank" style="color:var(--blue-600); text-decoration:underline;"> Download Evidence Attachment #${a.id}</a></div>`).join("");
           }
 
           // Existing Resolution Display
@@ -605,40 +695,72 @@
             }
           }
 
-          // Trigger or show AI analysis
-          await triggerAiAnalysis(id);
+          // Render existing AI analysis immediately if present
+          if (g.ai_analysis) {
+            const ai = g.ai_analysis;
+            if (document.getElementById("aiIssueTitle")) document.getElementById("aiIssueTitle").textContent = ai.issue_title || g.title || "--";
+            if (document.getElementById("aiCoreIssue")) document.getElementById("aiCoreIssue").textContent = ai.core_issue || "--";
+            if (document.getElementById("aiDept")) document.getElementById("aiDept").textContent = ai.department_name || (ai.department ? ai.department.name : null) || "General Infrastructure";
+            if (document.getElementById("aiPriority")) document.getElementById("aiPriority").textContent = (ai.priority || g.priority || "MEDIUM").toUpperCase();
+            const conf = ai.confidence ? Math.round(ai.confidence * 100) : 90;
+            if (document.getElementById("aiConfidence")) document.getElementById("aiConfidence").textContent = `${conf}%`;
+            if (document.getElementById("aiSummary")) document.getElementById("aiSummary").textContent = ai.summary || "Analysis completed.";
+
+            if (document.getElementById("aiKeywords")) {
+              const kwList = Array.isArray(ai.keywords) ? ai.keywords : [];
+              if (kwList.length > 0) {
+                document.getElementById("aiKeywords").innerHTML = kwList.map(k => `<span class="badge" style="background:#e0f2fe; color:#0369a1; font-weight:600; font-size:11px; padding:3px 8px; border-radius:4px;">${escapeHtml(k)}</span>`).join(" ");
+              } else {
+                document.getElementById("aiKeywords").textContent = "None extracted";
+              }
+            }
+          }
+
+          // Trigger AI analysis asynchronously (NON-BLOCKING)
+          triggerAiAnalysis(id).catch(err => console.warn("Background AI analysis warning:", err));
 
         } catch (e) {
           console.error("Error loading complaint details:", e);
+          if (subTitleEl) {
+            subTitleEl.innerHTML = `
+              <span style="color: var(--red-600); font-weight: 700;">⚠️ Unable to load grievance details due to connection error.</span>
+              <button type="button" class="btn small btn-primary" onclick="loadComplaintDetails('${escapeHtml(id)}')" style="margin-left: 12px; padding: 4px 12px; font-size: 12px;">🔄 Retry</button>
+            `;
+          }
         }
       }
 
       async function triggerAiAnalysis(id) {
         const aiMsg = document.getElementById("aiMsg");
-        if (aiMsg) aiMsg.textContent = "Executing EasyOCR, Dept classification & Similarity models...";
+        if (aiMsg) aiMsg.textContent = "Syncing AI Decision Support models (Address NER, Core Issue & Duplicate Detection)...";
 
         try {
-          const res = await apiFetch(`/grievances/${id}/analyze/`, { method: "POST" });
+          const res = await apiFetch(`/grievances/${encodeURIComponent(id)}/analyze/`, { method: "POST" });
           if (res.ok && res.data) {
             const ai = res.data;
-            if (document.getElementById("aiIssueTitle")) document.getElementById("aiIssueTitle").textContent = ai.issue_title || currentGrievanceData.title || "--";
+            if (document.getElementById("aiIssueTitle")) document.getElementById("aiIssueTitle").textContent = ai.issue_title || (currentGrievanceData ? currentGrievanceData.title : "--");
             if (document.getElementById("aiCoreIssue")) document.getElementById("aiCoreIssue").textContent = ai.core_issue || "--";
-            document.getElementById("aiDept").textContent = ai.department_name || ai.department || "General Infrastructure";
-            document.getElementById("aiPriority").textContent = (ai.priority || "MEDIUM").toUpperCase();
+            if (document.getElementById("aiDept")) document.getElementById("aiDept").textContent = ai.department_name || (ai.department ? ai.department.name : null) || "General Infrastructure";
+            if (document.getElementById("aiPriority")) document.getElementById("aiPriority").textContent = (ai.priority || "MEDIUM").toUpperCase();
             const conf = ai.confidence ? Math.round(ai.confidence * 100) : 90;
-            document.getElementById("aiConfidence").textContent = `${conf}%`;
-            document.getElementById("aiSummary").textContent = ai.summary || "Analysis completed.";
+            if (document.getElementById("aiConfidence")) document.getElementById("aiConfidence").textContent = `${conf}%`;
+            if (document.getElementById("aiSummary")) document.getElementById("aiSummary").textContent = ai.summary || "Analysis completed.";
 
             if (document.getElementById("aiKeywords")) {
               const kwList = Array.isArray(ai.keywords) ? ai.keywords : [];
               if (kwList.length > 0) {
-                document.getElementById("aiKeywords").innerHTML = kwList.map(k => `<span class="badge" style="background:#e0f2fe; color:#0369a1; font-weight:600; font-size:11px; padding:3px 8px; border-radius:4px;">${escapeHtml(k)}</span>`).join("");
+                document.getElementById("aiKeywords").innerHTML = kwList.map(k => `<span class="badge" style="background:#e0f2fe; color:#0369a1; font-weight:600; font-size:11px; padding:3px 8px; border-radius:4px;">${escapeHtml(k)}</span>`).join(" ");
               } else {
                 document.getElementById("aiKeywords").textContent = "None extracted";
               }
             }
-            if (aiMsg) aiMsg.textContent = "AI Analysis models synced successfully.";
-          if (aiMsg) aiMsg.textContent = "AI Analysis service active.";
+            if (aiMsg) aiMsg.textContent = "AI Analysis active.";
+          } else {
+            if (aiMsg) aiMsg.textContent = "AI analysis temporarily unavailable. Grievance data displayed.";
+          }
+        } catch (e) {
+          console.warn("AI analysis trigger error:", e);
+          if (aiMsg) aiMsg.textContent = "AI analysis service offline. Grievance details loaded successfully.";
         }
       }
 

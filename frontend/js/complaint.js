@@ -1,5 +1,17 @@
 let map = null;
 let marker = null;
+let isAddressManuallyEdited = false;
+
+function escapeHtml(str) {
+    if (!str) return "";
+    return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
 
 document.addEventListener("DOMContentLoaded", () => {
     const token = getToken();
@@ -323,11 +335,64 @@ function initVoiceComplaintHandlers() {
     }
 }
 
+async function performReverseGeocoding(lat, lng) {
+    try {
+        const token = typeof getToken === "function" ? getToken() : null;
+        const headers = { "Content-Type": "application/json" };
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+
+        // 1. Primary: Call Django backend reverse geocoding endpoint
+        const response = await fetch(`${API_BASE_URL}/grievances/location/reverse-geocode/`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ latitude: lat, longitude: lng })
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            if (data && data.address && data.status === "success") {
+                return data.address;
+            }
+        }
+    } catch (err) {
+        console.warn("Backend reverse geocoding API error (trying client fallback):", err);
+    }
+
+    // 2. Direct fallback
+    try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 6000);
+        const directResp = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
+            { signal: controller.signal }
+        );
+        clearTimeout(timeoutId);
+        if (directResp.ok) {
+            const data = await directResp.json();
+            if (data && data.display_name) return data.display_name;
+        }
+    } catch (e) {
+        console.warn("Direct fallback reverse geocoding error:", e);
+    }
+
+    return null;
+}
+
+
 function initLocationMap() {
     const mapEl = document.getElementById("mapPicker");
     if (!mapEl || typeof L === "undefined") return;
 
-    // Default center (Bhubaneswar/New Delhi regional center)
+    const addressInput = document.getElementById("locationAddress");
+    if (addressInput) {
+        addressInput.addEventListener("input", () => {
+            isAddressManuallyEdited = true;
+            const srcEl = document.getElementById("locationSource");
+            if (srcEl) srcEl.value = "MANUAL_ADDRESS";
+        });
+    }
+
+    // Default center
     const defaultLat = 20.2961;
     const defaultLng = 85.8245;
 
@@ -341,7 +406,7 @@ function initLocationMap() {
     map.on("click", (e) => {
         const lat = parseFloat(e.latlng.lat.toFixed(6));
         const lng = parseFloat(e.latlng.lng.toFixed(6));
-        setLocationMarker(lat, lng, "Selected on Map");
+        setLocationMarker(lat, lng, "Selected on Map (Manual Pin)", true, "MANUAL_MAP");
     });
 
     const geoBtn = document.getElementById("useGeoBtn");
@@ -352,36 +417,95 @@ function initLocationMap() {
                 return;
             }
 
-            geoBtn.textContent = "⌛ Detecting location...";
+            geoBtn.textContent = "⌛ Requesting fresh GPS position...";
             navigator.geolocation.getCurrentPosition(
                 (pos) => {
                     const lat = parseFloat(pos.coords.latitude.toFixed(6));
                     const lng = parseFloat(pos.coords.longitude.toFixed(6));
+                    const accuracy = pos.coords.accuracy;
+                    const timestamp = new Date(pos.timestamp).toISOString();
+
+                    console.log("[GPS DEBUG Log]", {
+                        latitude: lat,
+                        longitude: lng,
+                        accuracy_meters: accuracy,
+                        timestamp: timestamp
+                    });
+
                     map.setView([lat, lng], 15);
-                    setLocationMarker(lat, lng, "Current Device Location");
+                    setLocationMarker(lat, lng, "Current Device Location", true, "GPS", accuracy);
                     geoBtn.textContent = "📍 Location Detected";
                     setTimeout(() => { geoBtn.textContent = "📍 Use My Current Location"; }, 3000);
                 },
                 (err) => {
                     console.warn("Geolocation error:", err);
-                    alert("Could not detect location. Please click on the map to set location manually.");
+                    alert("Could not detect GPS location automatically. Please click or drag the map pin to select your exact location manually.");
                     geoBtn.textContent = "📍 Use My Current Location";
                 },
-                { enableHighAccuracy: true, timeout: 10000 }
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
             );
         });
     }
 }
 
-function setLocationMarker(lat, lng, labelText) {
+function cleanLocationAddress(rawStr) {
+    if (!rawStr) return "Address not available";
+    let text = String(rawStr).trim();
+    if (!text) return "Address not available";
+    const prefixes = [
+        /Exact GPS Pin Location:\s*/gi,
+        /GPS Location:\s*/gi,
+        /Location provided via GPS\s*/gi,
+        /Location:\s*/gi,
+        /Address:\s*/gi,
+        /AI Extracted Landmark:\s*/gi,
+        /AI Landmark:\s*/gi,
+    ];
+    prefixes.forEach(p => { text = text.replace(p, ""); });
+    text = text.replace(/\(?\s*[\d\.]+\s*°?\s*[NnSs]?\s*,\s*[\d\.]+\s*°?\s*[EeWw]?\s*\)?/gi, "");
+    text = text.replace(/\(?\s*Lat\s*[\d\.]+\s*,\s*Lng\s*[\d\.]+\s*\)?/gi, "");
+    text = text.replace(/\(AI Extracted Landmark:[^\)]*\)/gi, "");
+    text = text.replace(/\(Pothole Issue[^\)]*\)/gi, "");
+    text = text.replace(/\(Issue:[^\)]*\)/gi, "");
+    text = text.replace(/[\(\)\[\]]/g, "");
+    text = text.replace(/^[,\s\-:\.]+/g, "");
+    text = text.replace(/[,\s\-:\.]+$ me/g, "");
+    text = text.replace(/\s*,\s*/g, ", ");
+    text = text.replace(/\s+/g, " ").trim();
+    const invalidWords = new Set(["रहता", "है", "था", "रहे", "होता", "होती", "address not provided", "not specified", "address not available", "n/a"]);
+    if (!text || invalidWords.has(text.toLowerCase())) return "Address not available";
+    return text;
+}
+
+async function setLocationMarker(lat, lng, labelText, resetManualEdit = false, source = "GPS", accuracy = null) {
     document.getElementById("latitude").value = lat;
     document.getElementById("longitude").value = lng;
 
+    const srcEl = document.getElementById("locationSource");
+    if (srcEl) srcEl.value = source;
+
+    const accEl = document.getElementById("locationAccuracy");
+    if (accEl) accEl.value = accuracy !== null && accuracy !== undefined ? Math.round(accuracy) : "";
+
+    if (resetManualEdit) {
+        isAddressManuallyEdited = false;
+    }
+
     const statusEl = document.getElementById("locationStatus");
     if (statusEl) {
-        statusEl.style.background = "#e0f2fe";
-        statusEl.style.color = "#0369a1";
-        statusEl.innerHTML = `✅ <b>Location set (${labelText}):</b> Lat ${lat}, Lng ${lng}`;
+        if (source === "GPS" && accuracy && accuracy > 500) {
+            statusEl.style.background = "#fff7ed";
+            statusEl.style.color = "#c2410c";
+            statusEl.style.border = "1px solid #fed7aa";
+            const accKm = (accuracy / 1000).toFixed(1);
+            statusEl.innerHTML = `⚠️ <b>Location detected with low accuracy (±${accKm} km radius):</b> Lat ${lat}, Lng ${lng}<br><span style="font-size:12px; color:#9a3412; font-weight:600;">Your browser returned approximate IP location. If you are in Kharagpur, please click or drag the map pin to set your exact location.</span>`;
+        } else {
+            statusEl.style.background = "#e0f2fe";
+            statusEl.style.color = "#0369a1";
+            statusEl.style.border = "1px solid #bae6fd";
+            const accStr = (accuracy && accuracy <= 500) ? ` (Accuracy ±${Math.round(accuracy)}m)` : "";
+            statusEl.innerHTML = `✅ <b>Location set (${labelText}${accStr}):</b> Lat ${lat}, Lng ${lng} <span style="font-size:11.5px; color:#0284c7; font-style:italic;">(Retrieving address...)</span>`;
+        }
     }
 
     if (marker) {
@@ -392,10 +516,35 @@ function setLocationMarker(lat, lng, labelText) {
             const position = marker.getLatLng();
             const newLat = parseFloat(position.lat.toFixed(6));
             const newLng = parseFloat(position.lng.toFixed(6));
-            setLocationMarker(newLat, newLng, "Moved Marker");
+            setLocationMarker(newLat, newLng, "Moved Map Marker", true, "MANUAL_MAP");
         });
     }
+
+    const rawAddress = await performReverseGeocoding(lat, lng);
+    const address = cleanLocationAddress(rawAddress);
+    const addrInput = document.getElementById("locationAddress");
+
+    if (address && address !== "Address not available") {
+        if (addrInput && (!isAddressManuallyEdited || !addrInput.value.trim())) {
+            addrInput.value = address;
+        }
+        if (statusEl) {
+            const accStr = (accuracy && accuracy <= 500) ? ` (Accuracy ±${Math.round(accuracy)}m)` : "";
+            if (source === "GPS" && accuracy && accuracy > 500) {
+                const accKm = (accuracy / 1000).toFixed(1);
+                statusEl.innerHTML = `⚠️ <b>Location detected with low accuracy (±${accKm} km radius):</b> Lat ${lat}, Lng ${lng}<br><span style="font-size:12px; color:#9a3412; font-weight:600;">📍 Address: ${escapeHtml(address)}</span><br><span style="font-size:11.5px; color:#c2410c;">(Approximate location. Drag map pin to adjust.)</span>`;
+            } else {
+                statusEl.innerHTML = `✅ <b>Location set (${labelText}${accStr}):</b> Lat ${lat}, Lng ${lng}<br><span style="font-size:12px; color:var(--navy-900); font-weight:600;">📍 ${escapeHtml(address)}</span>`;
+            }
+        }
+    } else {
+        if (statusEl && !(source === "GPS" && accuracy && accuracy > 500)) {
+            statusEl.innerHTML = `✅ <b>Location set (${labelText}):</b> Lat ${lat}, Lng ${lng}<br><span style="font-size:11.5px; color:#d97706;">⚠️ Location detected. Address could not be retrieved.</span>`;
+        }
+    }
 }
+
+
 
 function initFileUploadLabel() {
     const fileInput = document.getElementById("evidence");
@@ -467,6 +616,9 @@ if (form) {
         const privacyEl = document.querySelector('input[name="privacySelect"]:checked');
         const privacy = privacyEl ? privacyEl.value : "PUBLIC";
 
+        const locationSource = document.getElementById("locationSource") ? document.getElementById("locationSource").value : "GPS";
+        const locationAccuracy = document.getElementById("locationAccuracy") ? document.getElementById("locationAccuracy").value : "";
+
         try {
             let res;
             if (fileInput && fileInput.files && fileInput.files[0]) {
@@ -478,6 +630,8 @@ if (form) {
                 if (address) formData.append("address", address);
                 if (latitude) formData.append("latitude", latitude);
                 if (longitude) formData.append("longitude", longitude);
+                if (locationSource) formData.append("location_source", locationSource);
+                if (locationAccuracy) formData.append("accuracy_meters", locationAccuracy);
                 formData.append("file", fileInput.files[0]);
 
                 const token = getToken();
@@ -500,10 +654,13 @@ if (form) {
                         language: (language && language !== "auto") ? language : undefined,
                         address: address,
                         latitude: latitude || null,
-                        longitude: longitude || null
+                        longitude: longitude || null,
+                        location_source: locationSource || "GPS",
+                        accuracy_meters: locationAccuracy || null
                     }
                 });
             }
+
 
             if (res.ok && res.data.id) {
                 const grievanceId = res.data.id;

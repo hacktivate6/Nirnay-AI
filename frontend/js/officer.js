@@ -58,13 +58,16 @@ async function loadOfficerDashboard() {
     let pending = 0;
     let highPrio = 0;
     let inProgress = 0;
+    let reopened = 0;
     let resolved = 0;
 
     allGrievances.forEach(g => {
         const status = g.status || "SUBMITTED";
         const priority = (g.priority || "").toUpperCase();
 
-        if (["SUBMITTED", "AI_PROCESSING", "UNDER_REVIEW", "ASSIGNED"].includes(status)) {
+        if (status === "REOPENED") {
+            reopened++;
+        } else if (["SUBMITTED", "AI_PROCESSING", "UNDER_REVIEW", "ASSIGNED"].includes(status)) {
             pending++;
         } else if (status === "IN_PROGRESS") {
             inProgress++;
@@ -81,12 +84,14 @@ async function loadOfficerDashboard() {
     const pendingEl = document.getElementById("pendingCount");
     const highPrioEl = document.getElementById("highPrioCount");
     const progressEl = document.getElementById("progressCount");
+    const reopenedEl = document.getElementById("reopenedCount");
     const resolvedEl = document.getElementById("resolvedCount");
 
     if (assignedEl) assignedEl.textContent = total;
     if (pendingEl) pendingEl.textContent = pending;
     if (highPrioEl) highPrioEl.textContent = highPrio;
     if (progressEl) progressEl.textContent = inProgress;
+    if (reopenedEl) reopenedEl.textContent = reopened;
     if (resolvedEl) resolvedEl.textContent = resolved;
 
     renderFilteredGrievances();
@@ -128,7 +133,8 @@ function renderFilteredGrievances() {
         const relatedCount = g.related_count !== undefined ? g.related_count : (g.related_complaints ? g.related_complaints.length : 0);
         const subDate = g.submission_formatted || (g.created_at ? new Date(g.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "Recent");
 
-        const statusClass = (status === "RESOLVED" || status === "CLOSED") ? "resolved" : (status === "IN_PROGRESS" ? "progress" : "submitted");
+        const statusClass = (status === "RESOLVED" || status === "CLOSED") ? "resolved" : (status === "REOPENED" ? "critical" : (status === "IN_PROGRESS" ? "progress" : "submitted"));
+
         const prioClass = (priority === "HIGH" || priority === "CRITICAL") ? "critical" : "medium";
         const relBadgeStyle = relatedCount > 0 ? "background: #fef3c7; color: #92400e; font-weight: 700; border: 1px solid #fcd34d;" : "background: #f1f5f9; color: #64748b;";
 
@@ -158,7 +164,9 @@ function renderFilteredGrievances() {
 }
 
 function viewComplaint(id) {
-    window.location.href = `officers/complaint-view.html?id=${encodeURIComponent(id)}`;
+    const isOfficerSubdir = window.location.pathname.includes("/officers/");
+    const targetUrl = isOfficerSubdir ? `complaint-view.html?id=${encodeURIComponent(id)}` : `officers/complaint-view.html?id=${encodeURIComponent(id)}`;
+    window.location.href = targetUrl;
 }
 
 

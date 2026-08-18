@@ -38,10 +38,11 @@ async function fetchAndRenderTracking(rawId) {
     `;
 
     try {
-        let res = await apiFetch(`/grievances/track/${encodeURIComponent(cleanId)}/`);
+        let res = await apiFetch(`/grievances/track/${encodeURIComponent(cleanId)}/`, { auth: false });
         if (!res.ok) {
             res = await apiFetch(`/grievances/${encodeURIComponent(cleanId)}/`);
         }
+
 
         if (!res.ok) {
             resultBox.innerHTML = `
@@ -66,14 +67,45 @@ async function fetchAndRenderTracking(rawId) {
         if (["UNDER_REVIEW", "ASSIGNED", "IN_PROGRESS"].includes(g.status)) currentStep = Math.max(currentStep, 4);
         if (["RESOLVED", "CLOSED"].includes(g.status)) currentStep = 5;
 
+        function cleanLocationAddress(rawStr) {
+            if (!rawStr) return "Address not available";
+            let text = String(rawStr).trim();
+            if (!text) return "Address not available";
+            const prefixes = [
+                /Exact GPS Pin Location:\s*/gi,
+                /GPS Location:\s*/gi,
+                /Location provided via GPS\s*/gi,
+                /Location:\s*/gi,
+                /Address:\s*/gi,
+                /AI Extracted Landmark:\s*/gi,
+                /AI Landmark:\s*/gi,
+            ];
+            prefixes.forEach(p => { text = text.replace(p, ""); });
+            text = text.replace(/\(?\s*[\d\.]+\s*°?\s*[NnSs]?\s*,\s*[\d\.]+\s*°?\s*[EeWw]?\s*\)?/gi, "");
+            text = text.replace(/\(?\s*Lat\s*[\d\.]+\s*,\s*Lng\s*[\d\.]+\s*\)?/gi, "");
+            text = text.replace(/\(AI Extracted Landmark:[^\)]*\)/gi, "");
+            text = text.replace(/\(Pothole Issue[^\)]*\)/gi, "");
+            text = text.replace(/\(Issue:[^\)]*\)/gi, "");
+            text = text.replace(/[\(\)\[\]]/g, "");
+            text = text.replace(/^[,\s\-:\.]+/g, "");
+            text = text.replace(/[,\s\-:\.]+$ me/g, "");
+            text = text.replace(/\s*,\s*/g, ", ");
+            text = text.replace(/\s+/g, " ").trim();
+            const invalidWords = new Set(["रहता", "है", "था", "रहे", "होता", "होती", "address not provided", "not specified", "address not available", "n/a"]);
+            if (!text || invalidWords.has(text.toLowerCase())) return "Address not available";
+            return text;
+        }
+
         // Location data
         const loc = g.location || {};
-        const hasCoords = loc.latitude !== null && loc.latitude !== undefined && loc.longitude !== null && loc.longitude !== undefined;
-        const addressText = loc.address ? escapeHtml(loc.address) : "Not specified";
+        const hasCoords = Boolean(loc && loc.latitude != null && loc.longitude != null && !isNaN(loc.latitude) && !isNaN(loc.longitude));
+        const cleanedAddr = cleanLocationAddress(loc.address);
+        const addressText = (cleanedAddr !== "Address not available") ? escapeHtml(cleanedAddr) : "Address not available";
+
 
         // AI Data
         const ai = g.ai_analysis || {};
-        const deptName = ai.department_name || (g.assignments && g.assignments[0] ? g.assignments[0].department_name : "Department Classification Pending");
+        const deptName = g.department_name || (ai && ai.department_name) || (g.assignments && g.assignments[0] ? g.assignments[0].department_name : null) || "Classification unavailable";
         const rawPriority = (g.priority || ai.priority || "MEDIUM").toUpperCase();
         const priorityStr = typeof translatePriority === "function" ? translatePriority(rawPriority) : rawPriority;
 
@@ -97,7 +129,7 @@ async function fetchAndRenderTracking(rawId) {
                 </div>
 
                 <div class="details" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px;">
-                    <div class="detail"><small style="color:var(--slate-500); display:block; font-size:11px; font-weight:600;">TITLE</small><b style="color:var(--navy-900);">${escapeHtml(g.title)}</b></div>
+                    <div class="detail"><small style="color:var(--slate-500); display:block; font-size:11px; font-weight:600;">TITLE</small><b style="color:var(--navy-900);">${escapeHtml(g.title || '')}</b></div>
                     <div class="detail"><small style="color:var(--slate-500); display:block; font-size:11px; font-weight:600;">DEPARTMENT</small><b>${escapeHtml(deptName)}</b></div>
                     <div class="detail"><small style="color:var(--slate-500); display:block; font-size:11px; font-weight:600;">PRIORITY</small><span class="badge ${priorityStr.toLowerCase() === 'high' || priorityStr.toLowerCase() === 'critical' ? 'critical' : 'medium'}">${priorityStr}</span></div>
                     <div class="detail"><small style="color:var(--slate-500); display:block; font-size:11px; font-weight:600;">LOCATION ADDRESS</small><b>${addressText}</b></div>
@@ -109,8 +141,9 @@ async function fetchAndRenderTracking(rawId) {
 
                 <div style="margin-bottom: 24px; padding: 16px; background: var(--slate-50); border-radius: var(--radius-md); border: 1px solid var(--slate-200);">
                     <small style="color:var(--slate-500); font-weight:600; display:block; margin-bottom: 6px;">ORIGINAL CITIZEN STATEMENT</small>
-                    <p style="margin: 0; font-size: 14px; color: var(--navy-900); line-height: 1.6;">${escapeHtml(g.description)}</p>
+                    <p style="margin: 0; font-size: 14px; color: var(--navy-900); line-height: 1.6;">${escapeHtml(g.description || '')}</p>
                 </div>
+
 
                 ${hasCoords ? `
                     <div style="margin-bottom: 24px;">
@@ -171,6 +204,22 @@ async function fetchAndRenderTracking(rawId) {
                     </div>
                 ` : ''}
 
+                ${g.status === "REOPENED" ? `
+                    <div id="reopenedBanner" style="margin-top: 24px; padding: 20px; background: #fff7ed; border: 2px solid #ea580c; border-radius: var(--radius-md);">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+                            <h4 style="margin: 0; color: #9a3412; font-size: 16px;">⚠️ REOPEN REQUEST PENDING OFFICER REVIEW</h4>
+                            <span class="badge" style="background: #ea580c; color: #ffffff; font-weight: 700;">REOPENED</span>
+                        </div>
+                        <p style="margin: 0 0 12px 0; font-size: 13.5px; color: #9a3412; line-height: 1.5;">
+                            You requested this grievance to be reopened. The assigned department officer has been alerted to review your reopen reason and take corrective action.
+                        </p>
+                        <div style="background: #ffffff; padding: 12px 14px; border-radius: 8px; border: 1px solid #fed7aa; font-size: 13px; color: #7c2d12;">
+                            <strong style="display: block; font-size: 12px; text-transform: uppercase; margin-bottom: 4px; color: #c2410c;">Your Reopen Reason:</strong>
+                            ${escapeHtml(g.reopen_reason || "Resolution provided was incomplete or unsatisfactory.")}
+                        </div>
+                    </div>
+                ` : ''}
+
                 ${g.status === "RESOLVED" && !g.verified_by_citizen ? `
                     <div id="citizenVerifyCard" style="margin-top: 24px; padding: 20px; background: #f0f9ff; border: 2px solid #0284c7; border-radius: var(--radius-md);">
                         <h4 style="margin: 0 0 6px 0; color: #0369a1; font-size: 16px;" data-i18n="verificationPrompt">Was this issue actually resolved?</h4>
@@ -179,29 +228,30 @@ async function fetchAndRenderTracking(rawId) {
                         </p>
 
                         <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-                            <button type="button" onclick="handleCitizenVerification('${g.id}', 'confirm')" class="btn small btn-success" style="padding: 10px 18px; font-weight: 700;" data-i18n="verificationYes">
+                            <button type="button" onclick="handleCitizenVerification('${escapeHtml(gNum)}', 'confirm')" class="btn small btn-success" style="padding: 10px 18px; font-weight: 700;" data-i18n="verificationYes">
                                 ✓ YES — Issue Resolved
                             </button>
-                            <button type="button" onclick="showReopenModal('${g.id}')" class="btn small btn-danger" style="padding: 10px 18px; font-weight: 700;" data-i18n="verificationNo">
+                            <button type="button" onclick="showReopenModal('${escapeHtml(gNum)}')" class="btn small btn-danger" style="padding: 10px 18px; font-weight: 700;" data-i18n="verificationNo">
                                 ✕ NO — Reopen Issue
                             </button>
                         </div>
                         <div id="verifyMsg" style="margin-top: 10px; font-size: 13px; font-weight: 600;"></div>
                     </div>
 
-                    <div id="reopenModal_${g.id}" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15,23,42,0.5); backdrop-filter: blur(4px); justify-content: center; align-items: center; z-index: 99999;">
+                    <div id="reopenModal_${escapeHtml(gNum)}" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15,23,42,0.5); backdrop-filter: blur(4px); justify-content: center; align-items: center; z-index: 99999;">
                         <div class="card" style="width: 100%; max-width: 480px; margin: 20px; padding: 24px; background: #ffffff; border-radius: 16px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2);">
                             <h3 style="margin: 0 0 10px 0; font-size: 18px; color: #991b1b;">Reopen Grievance</h3>
                             <p style="font-size: 13px; color: #475569; margin-bottom: 14px;">Please specify why the resolution provided is incomplete or unsatisfactory.</p>
-                            <textarea id="reopenReason_${g.id}" rows="4" style="width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13.5px; box-sizing: border-box; margin-bottom: 16px;" placeholder="Describe why this issue is not resolved..."></textarea>
+                            <textarea id="reopenReason_${escapeHtml(gNum)}" rows="4" style="width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13.5px; box-sizing: border-box; margin-bottom: 16px;" placeholder="Describe why this issue is not resolved..."></textarea>
                             <div style="display: flex; justify-content: flex-end; gap: 10px;">
-                                <button type="button" onclick="closeReopenModal('${g.id}')" class="btn small btn-secondary" data-i18n="reopenCancelBtn">Cancel</button>
-                                <button type="button" onclick="handleCitizenVerification('${g.id}', 'reopen')" class="btn small btn-danger" data-i18n="reopenSubmitBtn">Submit Reopen Request</button>
+                                <button type="button" onclick="closeReopenModal('${escapeHtml(gNum)}')" class="btn small btn-secondary" data-i18n="reopenCancelBtn">Cancel</button>
+                                <button type="button" onclick="handleCitizenVerification('${escapeHtml(gNum)}', 'reopen')" class="btn small btn-danger" data-i18n="reopenSubmitBtn">Submit Reopen Request</button>
                             </div>
-                            <div id="modalReopenMsg_${g.id}" style="margin-top: 10px; font-size: 12px; font-weight: 600; color: #dc2626;"></div>
+                            <div id="modalReopenMsg_${escapeHtml(gNum)}" style="margin-top: 10px; font-size: 12px; font-weight: 600; color: #dc2626;"></div>
                         </div>
                     </div>
                 ` : ''}
+
 
                 ${["RESOLVED", "CLOSED"].includes(g.status) && (g.verified_by_citizen || g.status === "CLOSED") ? `
                     <div id="feedbackSection" style="margin-top: 24px; padding: 18px; background: var(--amber-50); border: 1px solid var(--amber-100); border-radius: var(--radius-md);">
